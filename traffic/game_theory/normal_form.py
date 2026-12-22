@@ -1,110 +1,93 @@
+"""Normal-form payoff builder for the two-intersection traffic game.
+
+Owner: Refaat (interface aligned to docs/project_plan.md during Seif's review)
+
+Agreed interface (docs/project_plan.md):
+    build_payoffs(state) returns two 3x3 NumPy arrays, one for A and one for B.
+
+State format:
+    {"A": {"NS": 6, "EW": 4}, "B": {"NS": 3, "EW": 5}}
+
+Actions:
+    "NS", "EW", "RED" (All red)
+
+Payoffs:
+    A green action clears min(queue, 6) cars. If both agents choose the same
+    green direction they each receive a coordination bonus of 4 ("green wave").
+    All red always pays -2, so it is strictly dominated.
+"""
+
+from __future__ import annotations
 
 import numpy as np
 
-ACTIONS = ("NS", "EW")
+ACTIONS = ("NS", "EW", "RED")
 
 GREEN_CAPACITY = 6
 COORDINATION_BONUS = 4
-SPILLBACK_PENALTY = 2
+ALL_RED_PAYOFF = -2
 
 
-def build_payoffs(state):
-    """
-    Build payoff matrices for two neighboring intersections.
-
-    A is upstream and sends NS traffic to B.
-    B is downstream and has limited NS queue capacity.
-
-    Args:
-        state (dict): Current traffic queues and road capacity.
-
-    Returns:
-        tuple: (payoff_A, payoff_B), both 2x2 NumPy arrays.
-    """
-
-    # Validate intersections
+def _validate_state(state):
+    """Validate the agreed state dictionary and return queue values."""
     if not isinstance(state, dict) or set(state) != {"A", "B"}:
         raise ValueError("State must contain exactly A and B.")
 
     for intersection in ("A", "B"):
         queues = state[intersection]
-
         if not isinstance(queues, dict) or set(queues) != {"NS", "EW"}:
             raise ValueError(f"{intersection} must contain NS and EW queues.")
 
         for direction in ("NS", "EW"):
             value = queues[direction]
-
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError("Queue lengths must be numeric.")
-
             if not np.isfinite(value) or value < 0:
                 raise ValueError("Queue lengths must be non-negative.")
 
-    road_capacity = state["road_capacity"]
 
-    if (
-        isinstance(road_capacity, bool)
-        or not isinstance(road_capacity, int)
-        or road_capacity < 0
-    ):
-        raise ValueError("road_capacity must be a non-negative integer.")
+def _green_payoff(queue_length, own_action, other_action):
+    """Payoff for a green action: cars cleared plus coordination bonus."""
+    cleared = min(queue_length, GREEN_CAPACITY)
+    coordination = (
+        COORDINATION_BONUS
+        if own_action == other_action and own_action != "RED"
+        else 0
+    )
+    return cleared + coordination
 
-    payoff_A = np.zeros((2, 2), dtype=float)
-    payoff_B = np.zeros((2, 2), dtype=float)
+
+def build_payoffs(state):
+    """Build the 3x3 normal-form payoff matrices for intersections A and B.
+
+    Args:
+        state: Current queues for intersections A and B, for example
+            ``{"A": {"NS": 6, "EW": 4}, "B": {"NS": 3, "EW": 5}}``.
+
+    Returns:
+        tuple: ``(payoff_A, payoff_B)``, both 3x3 NumPy arrays whose rows
+        correspond to A's action and columns to B's action, in ``ACTIONS``
+        order ``("NS", "EW", "RED")``.
+    """
+    _validate_state(state)
+
+    payoff_A = np.zeros((len(ACTIONS), len(ACTIONS)), dtype=float)
+    payoff_B = np.zeros((len(ACTIONS), len(ACTIONS)), dtype=float)
 
     for i, action_A in enumerate(ACTIONS):
         for j, action_B in enumerate(ACTIONS):
-
-            # Cars that each intersection can serve locally
-            cleared_A = min(state["A"][action_A], GREEN_CAPACITY)
-            cleared_B = min(state["B"][action_B], GREEN_CAPACITY)
-
-            # Calculate available space at B after its own service
-            remaining_B_NS = state["B"]["NS"]
-
-            if action_B == "NS":
-                remaining_B_NS = max(
-                    0,
-                    remaining_B_NS - GREEN_CAPACITY
+            if action_A == "RED":
+                payoff_A[i, j] = ALL_RED_PAYOFF
+            else:
+                payoff_A[i, j] = _green_payoff(
+                    state["A"][action_A], action_A, action_B
                 )
 
-            available_space = max(
-                0,
-                road_capacity - remaining_B_NS
-            )
-
-            # A can send NS traffic only if it selects NS
-            transferred = 0
-            blocked = 0
-
-            if action_A == "NS":
-                transferable = min(
-                    state["A"]["NS"],
-                    GREEN_CAPACITY
+            if action_B == "RED":
+                payoff_B[i, j] = ALL_RED_PAYOFF
+            else:
+                payoff_B[i, j] = _green_payoff(
+                    state["B"][action_B], action_B, action_A
                 )
-
-                transferred = min(
-                    transferable,
-                    available_space
-                )
-
-                blocked = transferable - transferred
-
-            # Coordination benefit for successful NS progression
-            coordination = 0
-
-            if action_A == "NS" and action_B == "NS":
-                coordination = min(transferred, GREEN_CAPACITY)
-
-            # Spillback penalty for blocked traffic
-            spillback_cost = blocked * SPILLBACK_PENALTY
-
-            # Individual payoffs
-            reward_A = cleared_A + coordination - spillback_cost
-            reward_B = cleared_B + coordination
-
-            payoff_A[i, j] = reward_A
-            payoff_B[i, j] = reward_B
 
     return payoff_A, payoff_B
