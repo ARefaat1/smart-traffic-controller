@@ -269,7 +269,6 @@ def test_generate_charts_without_waiting_time_creates_placeholder(tmp_path):
     outputs = metrics.generate_charts(data_dir, figures_dir)
 
     assert set(outputs) == {
-        "average_waiting_time",
         "queue_length",
         "throughput",
         "performance_comparison",

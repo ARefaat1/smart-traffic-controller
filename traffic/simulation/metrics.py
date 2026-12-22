@@ -120,7 +120,6 @@ SUMMARY_METRICS = (
 )
 
 CHART_FILES = (
-    "average_waiting_time.png",
     "queue_length.png",
     "throughput.png",
     "performance_comparison.png",
@@ -775,13 +774,6 @@ def generate_charts(data_dir, figures_dir):
             "Average Waiting Time by Scenario and Controller",
             "Average waiting time (steps per vehicle)",
             figures_path / "average_waiting_time.png",
-        )
-    else:
-        outputs["average_waiting_time"] = _unavailable_chart(
-            figures_path / "average_waiting_time.png",
-            "Average Waiting Time",
-            "Not tracked by the current simulation environment.\n"
-            "No value is reported rather than fabricating one.",
         )
 
     outputs["queue_length"] = _grouped_bar_chart(

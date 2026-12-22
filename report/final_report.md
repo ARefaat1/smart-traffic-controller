@@ -1388,8 +1388,6 @@ fabricated.
 
 Figures are generated under `results/figures/`:
 
-![Average waiting time (not tracked)](../results/figures/average_waiting_time.png)
-
 ![Average queue length by scenario and controller](../results/figures/queue_length.png)
 
 ![Total network exits by scenario and controller](../results/figures/throughput.png)
