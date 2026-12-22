@@ -216,14 +216,11 @@ average exits per step. Transfers and receipts are never counted as network
 exits. Fixed seeds reproduce identical CSV files; actions are validated to be
 only `"NS"`/`"EW"`.
 
-The environment and traffic generator modules owned by Refaat are still
-placeholders on `develop`. The experiment runner therefore includes a
-`ReferenceEnvironment` implementing the agreed two-action physical model and
-seeded Poisson arrivals, and accepts an optional `environment_factory` so the
-real environment can be injected when available. The results below were
-generated with this reference fallback via
-`python main.py --steps 500 --seeds 20`; they should be regenerated after the
-teammate modules are merged.
+The experiment runner uses the implemented `TrafficEnvironment` and seeded
+`PoissonArrivalGenerator` by default, and still accepts an optional
+`environment_factory` for tests or dependency injection. The results below
+were generated with the real environment via
+`python main.py --steps 500 --seeds 20` and stored in `results/data/`.
 
 ### 3.3 Results
 
@@ -336,9 +333,8 @@ Figures: `results/figures/average_waiting_time.png` (labelled unavailable),
   unavailable rather than estimated.
 - `build_payoffs` is a myopic one-step deterministic game without random
   arrivals; the controllers do not solve the full dynamic stochastic game.
-- The results reported here use the built-in reference environment while the
-  teammate environment/generator modules are placeholders; regenerate them
-  after those modules are merged.
+- The results reported here were generated with `TrafficEnvironment` and the
+  fixed 20 seeds; re-running `python main.py` reproduces them.
 - Capacities are fixed (`GREEN_CAPACITY = 6`); no yellow/clearance intervals,
   turning movements, B→A traffic or other connections are modelled.
 - Results are averaged over 20 seeds; more seeds would tighten confidence
@@ -351,7 +347,8 @@ Figures: `results/figures/average_waiting_time.png` (labelled unavailable),
 `"RED"`/3×3 inputs, no-interior cases (dominant actions, zero denominators,
 boundary probabilities), matching pennies, fixed-time determinism, seeded
 random reproducibility and uniformity, only two actions returned, controller
-validation/factory, reference-environment transfer/receipt accounting and
-EW/EW zero coordination, experiment smoke tests, fixed-seed CSV determinism,
-required CSV columns including the new metrics, saved CSV files, 20-seed row
-counts and end-to-end pipeline execution.
+validation/factory, environment transfer/receipt accounting and EW/EW zero
+coordination, default real-environment integration and factory injection,
+experiment smoke tests, fixed-seed CSV determinism, required CSV columns
+including the new metrics, saved CSV files, 20-seed row counts and end-to-end
+pipeline execution.

@@ -333,13 +333,12 @@ selects `(NS, NS)` and starves EW queues. Random control performs worst with
 substantial spillback. Average waiting time remains unavailable because
 individual vehicle waiting times are not tracked.
 
-The main limitations are the myopic one-step payoff model, fixed capacity,
-absence of individual vehicle tracking, and the use of a reference
-environment fallback while the dedicated environment/generator module is
-still pending. Future work could integrate the real environment module and
-wire the agent classes directly into the experiment runner, add per-vehicle
-waiting times and richer signal phases (e.g. clearance intervals), and extend
-the analysis to dynamic or repeated stochastic games with learned strategies.
+The main limitations are the myopic one-step payoff model, fixed capacity, and
+absence of individual vehicle tracking. Future work could wire the standalone
+agent classes directly into the experiment runner (which uses the implemented
+`TrafficEnvironment` and learning controller), add per-vehicle waiting times
+and richer signal phases (e.g. clearance intervals), and extend the analysis to
+dynamic or repeated stochastic games with learned strategies.
 Overall, the project demonstrates how normal-form, mixed, sequential and
 belief-based game theory can be combined with a reproducible traffic
 simulation to compare intelligent control against fixed-time and random

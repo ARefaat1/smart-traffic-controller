@@ -10,12 +10,11 @@ seeds (default: 20 seeds, 500 steps) and saves:
     game_theory_results.csv     (game_theory)
     learning_results.csv        (learning)
 
-The environment, traffic generator and agent modules owned by Refaat and
-Kareem are still placeholders on ``develop``. This module therefore includes a
-built-in ``ReferenceEnvironment`` implementing the agreed two-action physical
-model and seeded Poisson arrivals, and accepts an optional
-``environment_factory`` so the real environment can be injected later without
-changing the runner or CSV schema.
+Runs use the implemented :class:`traffic.environment.environment.TrafficEnvironment`
+by default. An optional ``environment_factory`` remains available for tests or
+dependency injection without changing the runner or CSV schema;
+``ReferenceEnvironment`` is kept as a deprecated compatibility wrapper around
+the same class for older callers.
 
 Every row includes the metrics required by ``traffic.simulation.metrics``:
 network exits (actual network exits only, never transfers/receipts), average
@@ -30,11 +29,8 @@ from pathlib import Path
 
 import numpy as np
 
-from traffic.game_theory.normal_form import (
-    ACTIONS,
-    COORDINATION_BONUS,
-    GREEN_CAPACITY,
-)
+from traffic.environment.environment import TrafficEnvironment
+from traffic.game_theory.normal_form import ACTIONS
 from traffic.simulation import metrics
 from traffic.simulation.controllers import (
     CONTROLLER_NAMES,
@@ -102,141 +98,29 @@ def _copy_state(state):
     }
 
 
-class ReferenceEnvironment:
-    """Reference two-action environment implementing the issue #1 contract.
+class ReferenceEnvironment(TrafficEnvironment):
+    """Deprecated compatibility wrapper around :class:`TrafficEnvironment`.
 
-    Used by the experiment runner until ``traffic/environment`` is
-    implemented. Follows the agreed seven-step bookkeeping order and returns
-    ``(next_state, arrivals, info)`` from :meth:`step`.
+    Preserves the old fallback constructor ``(state, arrival_rates=None,
+    seed=0)`` so existing callers and tests keep working without maintaining a
+    second, potentially divergent environment implementation.
     """
 
-    def __init__(self, state, arrival_rates=None, seed=0):
-        self.state = _copy_state(state)
-        rates = dict(arrival_rates or {"NS": 0.0, "EW": 0.0})
-        self.arrival_rates = {
-            "NS": float(rates.get("NS", 0.0)),
-            "EW": float(rates.get("EW", 0.0)),
-        }
-        self.rng = np.random.default_rng(seed)
-
-    def _sample_arrivals(self):
-        rates = self.arrival_rates
-        return {
-            "A": {
-                "NS": int(self.rng.poisson(rates["NS"])),
-                "EW": int(self.rng.poisson(rates["EW"])),
-            },
-            "B": {
-                "NS": int(self.rng.poisson(rates["NS"])),
-                "EW": int(self.rng.poisson(rates["EW"])),
-            },
-        }
-
-    def step(self, actions):
-        if not isinstance(actions, dict) or set(actions) != {"A", "B"}:
-            raise ValueError("actions must be a dict with keys A and B.")
-        for intersection, action in actions.items():
-            if action not in ACTIONS:
-                raise ValueError(
-                    f"Action for {intersection} must be 'NS' or 'EW'; "
-                    f"got {action!r} ('RED' is not allowed)."
-                )
-
-        state = _copy_state(self.state)
-
-        # 1. Generate external arrivals.
-        arrivals = self._sample_arrivals()
-
-        # 2. Add arrivals to queues; B.NS respects B_queue_capacity and any
-        #    unaccepted arrivals are recorded as overflow.
-        state["A"]["NS"] += arrivals["A"]["NS"]
-        state["A"]["EW"] += arrivals["A"]["EW"]
-        state["B"]["EW"] += arrivals["B"]["EW"]
-        free_b_ns = max(
-            0, state["B_queue_capacity"] - state["B"]["NS"]
-        )
-        accepted_b_ns = min(arrivals["B"]["NS"], free_b_ns)
-        overflow = arrivals["B"]["NS"] - accepted_b_ns
-        state["B"]["NS"] += accepted_b_ns
-
-        # 3-4. B service and road->B receipt (only when B chooses NS).
-        served_B_NS = 0
-        served_B_EW = 0
-        received = 0
-        if actions["B"] == "NS":
-            served_B_NS = min(state["B"]["NS"], GREEN_CAPACITY)
-            state["B"]["NS"] -= served_B_NS
-            free_space = max(
-                0, state["B_queue_capacity"] - state["B"]["NS"]
-            )
-            received = min(
-                state["road_occupancy"], GREEN_CAPACITY, free_space
-            )
-            state["road_occupancy"] -= received
-            state["B"]["NS"] += received
+    def __init__(
+        self,
+        state,
+        arrival_rates=None,
+        seed=0,
+        *,
+        scenario=None,
+        arrival_generator=None,
+    ):
+        if arrival_generator is not None:
+            super().__init__(state, arrival_generator=arrival_generator)
+        elif scenario is not None:
+            super().__init__(state, scenario=scenario, seed=seed)
         else:
-            served_B_EW = min(state["B"]["EW"], GREEN_CAPACITY)
-            state["B"]["EW"] -= served_B_EW
-
-        # 5. A action.
-        served_A_EW = 0
-        transferred = 0
-        blocked = 0
-        if actions["A"] == "NS":
-            requested = min(state["A"]["NS"], GREEN_CAPACITY)
-            available_road = max(
-                0, state["road_capacity"] - state["road_occupancy"]
-            )
-            transferred = min(requested, available_road)
-            state["A"]["NS"] -= transferred
-            state["road_occupancy"] += transferred
-            blocked = requested - transferred
-        else:
-            served_A_EW = min(state["A"]["EW"], GREEN_CAPACITY)
-            state["A"]["EW"] -= served_A_EW
-
-        # 6. Capacities and non-negativity.
-        assert 0 <= state["road_occupancy"] <= state["road_capacity"]
-        assert 0 <= state["B"]["NS"] <= state["B_queue_capacity"]
-        for intersection in ("A", "B"):
-            for direction in ("NS", "EW"):
-                assert state[intersection][direction] >= 0
-
-        # 7. Event info.
-        network_exits = served_A_EW + served_B_NS + served_B_EW
-        coordination_event = int(
-            actions["A"] == "NS"
-            and actions["B"] == "NS"
-            and (transferred > 0 or received > 0)
-        )
-        info = {
-            "arrivals": arrivals,
-            "arrivals_total": sum(arrivals["A"].values())
-            + sum(arrivals["B"].values()),
-            "served_A_EW": served_A_EW,
-            "served_B_NS": served_B_NS,
-            "served_B_EW": served_B_EW,
-            "local_service": {
-                "A_EW": served_A_EW,
-                "B_NS": served_B_NS,
-                "B_EW": served_B_EW,
-            },
-            "transfers": transferred,
-            "received": received,
-            "blocked": blocked,
-            "spillback_events": 1 if blocked > 0 else 0,
-            "network_exits": network_exits,
-            "coordination_events": coordination_event,
-            "coordination_reward": coordination_event * COORDINATION_BONUS,
-            "overflow": overflow,
-            "unaccepted": overflow,
-            "road_occupancy": state["road_occupancy"],
-            "actions": dict(actions),
-        }
-
-        self.state = state
-        next_state = _copy_state(state)
-        return next_state, arrivals, info
+            super().__init__(state, arrival_rates=arrival_rates, seed=seed)
 
 
 def _is_int(value):
@@ -301,9 +185,9 @@ def run_single_run(
             ``learning``.
         seed: Non-negative integer seed.
         steps: Positive number of simulation steps.
-        environment_factory: Optional callable with the same signature as
-            :class:`ReferenceEnvironment`; defaults to
-            :class:`ReferenceEnvironment`.
+        environment_factory: Optional environment class/factory accepting
+            ``(state, arrival_rates=..., seed=...)``; defaults to
+            :class:`TrafficEnvironment`.
 
     Returns:
         dict: One CSV row containing scenario, controller, seed and all
@@ -324,7 +208,7 @@ def run_single_run(
     steps = _validate_steps(steps)
     seed = int(seed)
 
-    factory = environment_factory or ReferenceEnvironment
+    factory = environment_factory or TrafficEnvironment
     env = factory(
         _copy_state(INITIAL_STATE),
         arrival_rates=dict(SCENARIOS[scenario]),
@@ -395,7 +279,7 @@ def run_experiments(
         output_dir: Directory where the CSV files are written (default:
             ``results/data`` in the project root).
         environment_factory: Optional environment factory for dependency
-            injection/tests; defaults to :class:`ReferenceEnvironment`.
+            injection/tests; defaults to :class:`TrafficEnvironment`.
 
     Returns:
         dict: ``output_dir``, ``files`` (filename -> Path), ``n_runs`` and

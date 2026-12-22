@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import main
+from traffic.environment.environment import TrafficEnvironment
 from traffic.game_theory.mixed_nash import (
     expected_payoff,
     interior_mixed_nash,
@@ -559,6 +560,52 @@ def test_run_single_run_validates_arguments():
         experiments.run_single_run("Light", "fixed_time", -1, steps=2)
     with pytest.raises(ValueError):
         experiments.run_single_run("Light", "fixed_time", 1, steps=0)
+
+
+def test_run_single_run_uses_real_environment_by_default_and_via_injection():
+    default_row = experiments.run_single_run(
+        "Heavy", "fixed_time", seed=5, steps=20
+    )
+    injected_row = experiments.run_single_run(
+        "Heavy",
+        "fixed_time",
+        seed=5,
+        steps=20,
+        environment_factory=TrafficEnvironment,
+    )
+    assert injected_row == default_row
+    assert experiments.ReferenceEnvironment is not TrafficEnvironment
+    assert issubclass(experiments.ReferenceEnvironment, TrafficEnvironment)
+
+    # Direct real-environment run matches the experiment runner row.
+    env = TrafficEnvironment(
+        experiments.INITIAL_STATE,
+        arrival_rates=dict(experiments.SCENARIOS["Heavy"]),
+        seed=5,
+    )
+    controller = create_controller("fixed_time", seed=5)
+    state = {
+        "A": {"NS": 0, "EW": 0},
+        "B": {"NS": 0, "EW": 0},
+        "road_occupancy": 0,
+        "road_capacity": 6,
+        "B_queue_capacity": 6,
+    }
+    total_queues, step_infos = [], []
+    for _ in range(20):
+        actions = controller.choose(state)
+        state, _arrivals, info = env.step(actions)
+        if hasattr(controller, "observe"):
+            controller.observe(actions, info)
+        total_queues.append(metrics.total_queue_length(state))
+        step_infos.append(info)
+    direct = metrics.compute_run_metrics(total_queues, step_infos)
+    assert direct["total_network_exits"] == default_row["total_network_exits"]
+    assert direct["avg_queue_length"] == pytest.approx(
+        default_row["avg_queue_length"]
+    )
+    assert direct["total_blocked"] == default_row["total_blocked"]
+    assert direct["coordination_events"] == default_row["coordination_events"]
 
 
 def test_run_experiments_saves_three_csv_files_with_required_columns(tmp_path):
