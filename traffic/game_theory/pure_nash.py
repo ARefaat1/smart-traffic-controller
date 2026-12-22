@@ -1,14 +1,17 @@
-"""Pure Nash equilibrium computation.
+"""Pure Nash equilibrium computation for the two-action traffic game.
 
 Owner: Seif
 
-A pure strategy profile (a, b) is a pure Nash equilibrium if neither player
-can obtain a strictly higher payoff by unilaterally switching to another
-action, holding the opponent's action fixed.
+Updated two-action design (issue #3):
+    Actions are only ``("NS", "EW")`` and the normal-form game is two 2x2
+    payoff matrices from ``build_payoffs(state)``. Both agents choose
+    simultaneously. A pure profile ``(a, b)`` is a Nash equilibrium when A's
+    action is a best response to B's action and B's action is a best response
+    to A's action.
 
-The shared example in docs/project_plan.md has two pure Nash equilibria:
-(NS, NS) and (EW, EW). Other queue sizes can give different equilibria, so
-they are calculated from the payoff matrices for each state.
+The shared example in the updated issue has two pure Nash equilibria:
+``(NS, NS)`` and ``(EW, EW)``. Other queue states can produce different
+equilibria, so they are computed dynamically for each state.
 """
 
 from __future__ import annotations
@@ -18,60 +21,57 @@ import numpy as np
 from traffic.game_theory.normal_form import ACTIONS
 
 
+def _validate_actions(actions):
+    labels = tuple(actions)
+    if labels != ACTIONS:
+        raise ValueError(
+            "Only actions ('NS', 'EW') are supported; 'RED' and 3x3 games "
+            "are not allowed."
+        )
+    return labels
+
+
 def _validate_matrix(matrix, name):
-    """Return *matrix* as a finite 2D float array."""
+    """Return *matrix* as a finite 2x2 float array."""
     try:
         array = np.asarray(matrix, dtype=float)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a numeric 2D array.") from exc
+        raise ValueError(f"{name} must be a numeric 2x2 array.") from exc
 
-    if array.ndim != 2:
-        raise ValueError(f"{name} must be a 2D array.")
-    if array.size == 0:
-        raise ValueError(f"{name} must not be empty.")
+    if array.shape != (2, 2):
+        raise ValueError(
+            f"{name} must be a 2x2 array over actions ('NS', 'EW'); "
+            "3x3 matrices are not supported."
+        )
     if not np.all(np.isfinite(array)):
         raise ValueError(f"{name} must contain only finite values.")
     return array
 
 
 def pure_nash(payoff_A, payoff_B, actions=ACTIONS, tol=1e-9):
-    """Find every pure-strategy Nash equilibrium of a symmetric two-player game.
+    """Find every pure-strategy Nash equilibrium of the 2x2 traffic game.
 
     Args:
-        payoff_A: 2D array where ``payoff_A[i, j]`` is player A's payoff when
-            A plays ``actions[i]`` and B plays ``actions[j]``.
-        payoff_B: 2D array with B's payoffs using the same indexing.
-        actions: Sequence of action labels used by both players. Its length
-            must equal the matrix dimension.
+        payoff_A: 2x2 array where ``payoff_A[i, j]`` is A's payoff when A
+            plays ``actions[i]`` and B plays ``actions[j]``.
+        payoff_B: 2x2 array with B's payoffs using the same indexing.
+        actions: Must be exactly ``("NS", "EW")``; ``"RED"`` is rejected.
         tol: Non-negative tolerance used for floating-point comparisons.
 
     Returns:
         list[tuple[str, str]]: All pure Nash equilibria as ``(action_A,
-        action_B)`` tuples, in row-major action order. Empty if none exist.
+        action_B)`` tuples in row-major order; empty if none exist.
     """
     if tol < 0:
         raise ValueError("tol must be non-negative.")
 
+    action_labels = _validate_actions(actions)
     matrix_A = _validate_matrix(payoff_A, "payoff_A")
     matrix_B = _validate_matrix(payoff_B, "payoff_B")
 
-    if matrix_A.shape != matrix_B.shape:
-        raise ValueError("payoff_A and payoff_B must have the same shape.")
-
-    n_rows, n_cols = matrix_A.shape
-    action_labels = tuple(actions)
-    if len(action_labels) != n_rows:
-        raise ValueError(
-            "actions must contain one label per row/column of the payoff matrices."
-        )
-    if n_rows != n_cols:
-        raise ValueError("Payoff matrices must be square for a shared action set.")
-    if len(set(action_labels)) != len(action_labels):
-        raise ValueError("Action labels must be unique.")
-
     equilibria = []
-    for i in range(n_rows):
-        for j in range(n_cols):
+    for i in range(2):
+        for j in range(2):
             # A deviates by changing row i while B stays at column j.
             best_A = np.max(matrix_A[:, j])
             # B deviates by changing column j while A stays at row i.
@@ -86,23 +86,23 @@ def pure_nash(payoff_A, payoff_B, actions=ACTIONS, tol=1e-9):
 
 
 def is_pure_nash(payoff_A, payoff_B, profile, actions=ACTIONS, tol=1e-9):
-    """Return True if *profile* is a pure Nash equilibrium of the game."""
-    action_labels = tuple(actions)
-    try:
-        profile_A, profile_B = profile
-        i = action_labels.index(profile_A)
-        j = action_labels.index(profile_B)
-    except (TypeError, ValueError) as exc:
-        raise ValueError("profile must contain two valid action labels.") from exc
-
+    """Return True if *profile* is a pure Nash equilibrium of the 2x2 game."""
+    if tol < 0:
+        raise ValueError("tol must be non-negative.")
+    action_labels = _validate_actions(actions)
     matrix_A = _validate_matrix(payoff_A, "payoff_A")
     matrix_B = _validate_matrix(payoff_B, "payoff_B")
-    if matrix_A.shape != matrix_B.shape or matrix_A.shape != (
-        len(action_labels),
-        len(action_labels),
-    ):
-        raise ValueError("Payoff matrices must be square and match actions.")
 
+    if not isinstance(profile, (tuple, list)) or len(profile) != 2:
+        raise ValueError("profile must contain two action labels.")
+    profile_A, profile_B = profile
+    if profile_A not in action_labels or profile_B not in action_labels:
+        raise ValueError(
+            "profile actions must be 'NS' or 'EW'; 'RED' is not allowed."
+        )
+
+    i = action_labels.index(profile_A)
+    j = action_labels.index(profile_B)
     return bool(
         matrix_A[i, j] >= np.max(matrix_A[:, j]) - tol
         and matrix_B[i, j] >= np.max(matrix_B[i, :]) - tol
