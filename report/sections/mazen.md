@@ -216,12 +216,12 @@ average exits per step. Transfers and receipts are never counted as network
 exits. Fixed seeds reproduce identical CSV files; actions are validated to be
 only `"NS"`/`"EW"`.
 
-The environment, traffic generator and agent modules owned by Refaat and
-Kareem are still placeholders on `develop`. The experiment runner therefore
-includes a `ReferenceEnvironment` implementing the agreed two-action physical
-model and seeded Poisson arrivals, and accepts an optional
-`environment_factory` so the real environment can be injected when available.
-The results below were generated with this reference fallback via
+The environment and traffic generator modules owned by Refaat are still
+placeholders on `develop`. The experiment runner therefore includes a
+`ReferenceEnvironment` implementing the agreed two-action physical model and
+seeded Poisson arrivals, and accepts an optional `environment_factory` so the
+real environment can be injected when available. The results below were
+generated with this reference fallback via
 `python main.py --steps 500 --seeds 20`; they should be regenerated after the
 teammate modules are merged.
 
@@ -336,9 +336,9 @@ Figures: `results/figures/average_waiting_time.png` (labelled unavailable),
   unavailable rather than estimated.
 - `build_payoffs` is a myopic one-step deterministic game without random
   arrivals; the controllers do not solve the full dynamic stochastic game.
-- The results reported here use the built-in reference environment while
-  teammate environment/agent modules are placeholders; regenerate them after
-  those modules are merged.
+- The results reported here use the built-in reference environment while the
+  teammate environment/generator modules are placeholders; regenerate them
+  after those modules are merged.
 - Capacities are fixed (`GREEN_CAPACITY = 6`); no yellow/clearance intervals,
   turning movements, B→A traffic or other connections are modelled.
 - Results are averaged over 20 seeds; more seeds would tighten confidence

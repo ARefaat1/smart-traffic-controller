@@ -179,11 +179,11 @@ pytest
 `main.py` first prints the shared-example payoff matrices and pure Nash
 equilibria, then calls the experiment runner to write the three result CSV
 files with fixed seeds, validates and aggregates them, and generates all four
-charts. While the environment and agent modules owned by Refaat and Kareem are
-still placeholders, the experiment runner uses a built-in reference
-environment implementing the agreed two-action physical model and accepts an
-optional `environment_factory` for later integration, so the complete pipeline
-runs end-to-end today.
+charts. While the environment module owned by Refaat is still a placeholder,
+the experiment runner uses a built-in reference environment implementing the
+agreed two-action physical model and accepts an optional
+`environment_factory` for later integration, so the complete pipeline runs
+end-to-end today.
 
 ### Implementation status
 
@@ -193,13 +193,16 @@ runs end-to-end today.
 | Dominance, IESDS, best response (two-action 2×2) | `traffic/game_theory/dominance.py`, `traffic/game_theory/iesds.py`, `traffic/game_theory/best_response.py` | Implemented |
 | Pure Nash equilibrium (2×2, rejects RED/3×3) | `traffic/game_theory/pure_nash.py` | Implemented |
 | Mixed strategies & mixed Nash equilibrium (2×2, rejects RED/3×3) | `traffic/game_theory/mixed_nash.py` | Implemented |
+| Extensive form & backward induction (2×2, rejects RED/3×3) | `traffic/agents/sequential.py` | Implemented |
+| Beliefs over `{"NS","EW"}` with per-step updates | `traffic/agents/beliefs.py` | Implemented |
+| Intelligent simultaneous learning agents with seeded exploration | `traffic/agents/agents.py` | Implemented |
 | Fixed-time, random, game-theory and learning controllers | `traffic/simulation/controllers.py` | Implemented |
 | Experiment runner, CSV outputs and reference environment fallback | `traffic/simulation/experiments.py` | Implemented |
 | Metrics & charts (updated two-action metrics) | `traffic/simulation/metrics.py` | Implemented |
 | Entry-point integration | `main.py` | Implemented |
-| Tests (pure Nash, game theory, simulation, metrics, integration) | `tests/test_pure_nash.py`, `tests/test_game_theory.py`, `tests/test_simulation.py`, `tests/test_metrics.py`, `tests/test_integration.py` | Implemented |
-| Methodology (dominance, IESDS, best response, mixed Nash, controllers, experiments) | `docs/methodology.md` | Implemented |
-| Environment, generator, agents, remaining game theory modules | see GitHub issues #1 and #5 | Pending teammate branches |
+| Tests (pure Nash, game theory, simulation, agents, metrics, integration) | `tests/test_pure_nash.py`, `tests/test_game_theory.py`, `tests/test_simulation.py`, `tests/test_agents.py`, `tests/test_metrics.py`, `tests/test_integration.py` | Implemented |
+| Methodology (dominance, IESDS, best response, mixed Nash, controllers, experiments, extensive form, beliefs, agents) | `docs/methodology.md` | Implemented |
+| Environment and generator | `traffic/environment/environment.py`, `traffic/environment/traffic_generator.py` | Pending teammate branch (issue #1) |
 
 ## Agreed module interfaces
 
@@ -216,6 +219,18 @@ runs end-to-end today.
   `type` (`"interior"`/`"pure"`/`"edge"`), `interior`, strategy dicts `A`/`B`,
   `p_A_NS`/`p_B_NS`, expected payoffs, supports, denominators, pure
   equilibria and a note; rejects `"RED"` and 3×3 matrices.
+- `backward_induction(payoff_A, payoff_B, actions=("NS", "EW"), tol=1e-9,
+  first_mover="A")` → dict with `outcome`, `actions`, `path`, `payoffs`,
+  `best_responses` and the extensive-form `tree`; rejects `"RED"`/3×3.
+  `backward_induction_from_state(state)` builds payoffs via `build_payoffs`.
+- `Beliefs(initial_prob_ns=0.5, alpha=0.2)` → independent `A` (about B) and
+  `B` (about A) beliefs over `{"NS", "EW"}`; `update(actions)`/`observe`
+  updates both after simultaneous actions and returns valid distributions.
+- `IntelligentAgent(intersection, alpha=0.2, initial_prob_ns=0.5, seed=None,
+  epsilon=0.0)` → `choose(state)` returns `"NS"`/`"EW"` from state + own
+  belief (simultaneous, no neighbour same-step action), `observe(...)` updates
+  beliefs; `SimultaneousAgents` wraps an A/B pair with `choose(state)` →
+  `{"A": ..., "B": ...}` and seeded `epsilon` exploration.
 - `controller.choose(state)` → `{"A": "NS"|"EW", "B": "NS"|"EW"}`;
   `create_controller(name, seed=None)` supports `fixed_time`, `random`,
   `game_theory` and `learning`.
