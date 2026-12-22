@@ -371,3 +371,169 @@ Run the tests with:
 ```bash
 pytest tests/test_game_theory.py
 ```
+
+## 8. Mixed strategies and mixed Nash equilibrium
+
+### 8.1 Representation and validation
+
+Actions are exactly `("NS", "EW")`. A mixed strategy is a probability
+distribution over those actions, represented as `{"NS": p_NS, "EW": p_EW}`
+with `p_NS + p_EW = 1`, or equivalently by a single probability `p_NS`
+(`p_EW = 1 - p_NS`). `traffic/game_theory/mixed_nash.py` validates that
+probabilities are finite numbers in `[0, 1]`, that distributions sum to 1
+within tolerance, and that only `"NS"`/`"EW"` actions and 2×2 payoff matrices
+are used. `"RED"` and 3×3 matrices raise `ValueError`.
+
+Expected payoffs for a profile `(sigma_A, sigma_B)` are
+
+```text
+U_A = sigma_A^T payoff_A sigma_B
+U_B = sigma_A^T payoff_B sigma_B
+```
+
+where rows of both matrices are A's actions and columns are B's actions in
+`("NS", "EW")` order. `is_mixed_nash(payoff_A, payoff_B, sigma_A, sigma_B)`
+checks that neither player can improve by deviating to either pure action
+against the opponent's mixed strategy (sufficient in a finite game).
+
+### 8.2 Interior mixed equilibrium
+
+For
+
+```text
+payoff_A = [[a, b], [c, d]]       payoff_B = [[e, f], [g, h]]
+```
+
+indifference of A between rows gives B's equilibrium probability of NS:
+
+```text
+q = P(B plays NS) = (d - b) / ((a - b) - (c - d))
+```
+
+and indifference of B between columns gives A's equilibrium probability of NS:
+
+```text
+p = P(A plays NS) = (h - g) / ((e - g) - (f - h)).
+```
+
+If both denominators are non-zero and `0 < p, q < 1` within tolerance,
+`mixed_nash` returns `type == "interior"`, both strategy dictionaries,
+expected payoffs, full supports, the denominators, all pure equilibria and a
+note. On the shared example (`payoff_A = [[10, 0], [4, 4]]`,
+`payoff_B = [[8, 5], [4, 5]]`), the result is `p = 0.25`, `q = 0.4`, i.e.
+`A = {"NS": 0.25, "EW": 0.75}` and `B = {"NS": 0.4, "EW": 0.6}`, with expected
+payoffs `U_A = 4`, `U_B = 5`.
+
+### 8.3 No-interior cases
+
+When no fully mixed equilibrium exists, the implementation never divides by
+zero:
+
+- If either denominator is within tolerance of zero, that probability is not
+  computed; the result reports the pure equilibrium/equilibria (if any) with a
+  note naming the zero denominator(s). For the dominance test state both
+  denominators are zero and the unique pure equilibrium `(EW, EW)` is
+  returned.
+- If a computed probability lies outside the strict interior `(0, 1)`, the
+  result reports the pure equilibrium/equilibria and a boundary-case note.
+- Strictly dominant actions therefore resolve to the dominant pure profile.
+- If no pure equilibrium exists (e.g. matching pennies), the interior mixed
+  equilibrium is found by the same formulas and verified with
+  `is_mixed_nash`.
+- A final `type == "edge"` result is available for a no-interior/no-pure case,
+  with an explanatory note and empty supports.
+
+`interior_mixed_nash` returns the result only when `interior` is true and
+`None` otherwise. Aliases `mixed_nash_equilibrium` and `solve_mixed_nash` point
+to `mixed_nash`.
+
+## 9. Simulation controllers
+
+All controllers expose `choose(state) -> {"A": action_A, "B": action_B}` and
+return only `"NS"`/`"EW"`.
+
+- **Fixed-time (`FixedTimeController`)**: repeats a configured schedule
+  (default `("NS", "EW")` with phase length 5), returning the same action for
+  both intersections on each call. It is deterministic and has `reset()` to
+  restart from `start_step`.
+- **Random (`RandomController`)**: draws each intersection's action
+  independently and uniformly from `{"NS", "EW"}` using
+  `numpy.random.default_rng(seed)`. `reset(seed=None)` restarts the stream so
+  fixed seeds reproduce identical sequences.
+- **Game theory (`GameTheoryController`)**: computes `build_payoffs(state)`
+  dynamically, finds pure Nash equilibria with `pure_nash`, and selects the
+  pure equilibrium with the highest joint payoff (first in row-major order on
+  ties). If no pure equilibrium exists, it falls back to the mixed analysis
+  and queue-pressure tie-breaking.
+- **Learning (`LearningController`)**: maintains beliefs
+  `p_A(NS about B)` and `p_B(NS about A)` over the neighbour's action. It
+  chooses the action with higher expected payoff against its current belief
+  (ties broken by queue pressure, with road occupancy counted as extra NS
+  pressure for B) and updates beliefs only after the simultaneous step:
+
+  ```text
+  p_new(NS) = (1 - alpha) * p_old(NS) + alpha * 1[observed == NS]
+  p_new(EW) = 1 - p_new(NS)
+  ```
+
+  `alpha` is validated in `(0, 1]`, initial probabilities in `[0, 1]`, and
+  `observe(actions, info=None)` rejects invalid action labels. `choose` never
+  updates beliefs before the environment step, preserving simultaneity.
+
+`create_controller(name, seed=None)` constructs any of `fixed_time`, `random`,
+`game_theory` or `learning`; unknown names raise `ValueError`.
+
+## 10. Experiment runner and simulation outputs
+
+`traffic/simulation/experiments.py` defines the scenarios
+
+| Scenario | NS mean arrivals | EW mean arrivals |
+|----------|------------------|------------------|
+| Light    | 1.0 | 1.0 |
+| Heavy    | 2.5 | 2.5 |
+| Uneven   | 4.0 | 1.0 |
+
+and runs all four controllers on all three scenarios with fixed seeds
+(default: 20 seeds `1..20`, 500 steps). Fixed seeds reproduce identical CSV
+files; controller actions are validated to be only `"NS"`/`"EW"` at every
+step.
+
+`ReferenceEnvironment` implements the agreed two-action physical model and
+seeded Poisson arrivals while the environment/agent modules owned by Refaat
+and Kareem remain placeholders. `run_single_run` and `run_experiments` accept
+an optional `environment_factory` so the real environment can be injected
+without changing the runner or CSV schema.
+
+Each run records per-step total intersection queue length and the environment
+`info` dict, then aggregates via
+`metrics.compute_run_metrics(total_queues, step_infos, waiting_times=None)`:
+
+- total network exits (only A.EW, B.EW and B.NS local service; transfers and
+  receipts excluded),
+- average total queue length across the four intersection queues,
+- average waiting time (blank/unavailable when not tracked),
+- successful A→road transfers, road→B receipts, blocked vehicles, spillback
+  events and overflow,
+- coordination events and rewards (only actual successful NS progression;
+  EW/EW is always zero).
+
+`run_experiments(steps=500, seeds=20, output_dir=...)` writes
+`baseline_results.csv` (fixed-time, random), `game_theory_results.csv`
+(game-theory) and `learning_results.csv` (learning) with columns:
+
+```text
+scenario, controller, seed, total_network_exits, avg_queue_length,
+avg_waiting_time, total_transfers, total_blocked, spillback_events,
+coordination_events, coordination_reward, total_received, total_overflow,
+steps, avg_network_exits_per_step
+```
+
+The required columns from `metrics.REQUIRED_COLUMNS` are a subset of these.
+`tests/test_simulation.py` verifies mixed Nash probabilities and edge cases,
+probability validation and `"RED"`/3×3 rejection, fixed-time determinism,
+seeded random reproducibility and uniformity, two-action outputs, controller
+validation, reference-environment transfer/receipt accounting and EW/EW zero
+coordination, experiment smoke tests, required CSV columns, saved CSV files,
+20-seed row counts, fixed-seed determinism and the end-to-end `main.py`
+pipeline.
+

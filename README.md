@@ -179,8 +179,11 @@ pytest
 `main.py` first prints the shared-example payoff matrices and pure Nash
 equilibria, then calls the experiment runner to write the three result CSV
 files with fixed seeds, validates and aggregates them, and generates all four
-charts. If a teammate module is still a placeholder, the command stops with a
-clear error naming the missing function.
+charts. While the environment and agent modules owned by Refaat and Kareem are
+still placeholders, the experiment runner uses a built-in reference
+environment implementing the agreed two-action physical model and accepts an
+optional `environment_factory` for later integration, so the complete pipeline
+runs end-to-end today.
 
 ### Implementation status
 
@@ -189,11 +192,14 @@ clear error naming the missing function.
 | Normal form (two-action 2×2 shared example) | `traffic/game_theory/normal_form.py` | Implemented |
 | Dominance, IESDS, best response (two-action 2×2) | `traffic/game_theory/dominance.py`, `traffic/game_theory/iesds.py`, `traffic/game_theory/best_response.py` | Implemented |
 | Pure Nash equilibrium (2×2, rejects RED/3×3) | `traffic/game_theory/pure_nash.py` | Implemented |
+| Mixed strategies & mixed Nash equilibrium (2×2, rejects RED/3×3) | `traffic/game_theory/mixed_nash.py` | Implemented |
+| Fixed-time, random, game-theory and learning controllers | `traffic/simulation/controllers.py` | Implemented |
+| Experiment runner, CSV outputs and reference environment fallback | `traffic/simulation/experiments.py` | Implemented |
 | Metrics & charts (updated two-action metrics) | `traffic/simulation/metrics.py` | Implemented |
 | Entry-point integration | `main.py` | Implemented |
-| Tests (pure Nash, game theory, metrics, integration) | `tests/test_pure_nash.py`, `tests/test_game_theory.py`, `tests/test_metrics.py`, `tests/test_integration.py` | Implemented |
-| Methodology (dominance, IESDS, best response) | `docs/methodology.md` | Implemented |
-| Environment, generator, controllers, experiments, agents, remaining game theory modules | see GitHub issues #1–#5 | Pending teammate branches |
+| Tests (pure Nash, game theory, simulation, metrics, integration) | `tests/test_pure_nash.py`, `tests/test_game_theory.py`, `tests/test_simulation.py`, `tests/test_metrics.py`, `tests/test_integration.py` | Implemented |
+| Methodology (dominance, IESDS, best response, mixed Nash, controllers, experiments) | `docs/methodology.md` | Implemented |
+| Environment, generator, agents, remaining game theory modules | see GitHub issues #1 and #5 | Pending teammate branches |
 
 ## Agreed module interfaces
 
@@ -206,7 +212,13 @@ clear error naming the missing function.
   one-step event counts and payoffs for one profile.
 - `pure_nash(payoff_A, payoff_B, actions=("NS", "EW"), tol=1e-9)` → list of
   `(action_A, action_B)` pure equilibria; rejects `"RED"` and 3×3 matrices.
-- `controller.choose(state)` → `{"A": "NS"|"EW", "B": "NS"|"EW"}`.
+- `mixed_nash(payoff_A, payoff_B, actions=("NS", "EW"), tol=1e-9)` → dict with
+  `type` (`"interior"`/`"pure"`/`"edge"`), `interior`, strategy dicts `A`/`B`,
+  `p_A_NS`/`p_B_NS`, expected payoffs, supports, denominators, pure
+  equilibria and a note; rejects `"RED"` and 3×3 matrices.
+- `controller.choose(state)` → `{"A": "NS"|"EW", "B": "NS"|"EW"}`;
+  `create_controller(name, seed=None)` supports `fixed_time`, `random`,
+  `game_theory` and `learning`.
 - `env.step(actions)` → `(next_state, arrivals, info)`.
 
 ### Environment `info` contract

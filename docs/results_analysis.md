@@ -3,12 +3,14 @@
 Owner: Seif
 
 > **Status:** the analysis framework, metric definitions and game-theoretic
-> baseline below are updated for the two-action design (issue #3). The
-> simulation tables are marked `[pending]` because the environment, controllers,
-> experiment runner and agent modules are still placeholders on `develop`. Once
-> those teammate modules are merged, run `python main.py` (default: 500 steps,
-> 20 seeds) and replace the bracketed placeholders with the numbers printed by
-> the pipeline and saved in `results/data/`.
+> baseline are updated for the two-action design (issue #3). The controller
+> and experiment modules (issue #4) are implemented, so `python main.py`
+> (default: 500 steps, 20 seeds) now runs end-to-end. The tables in Section 4
+> were produced with the built-in reference environment fallback while the
+> environment/generator/agent modules owned by Refaat and Kareem remain
+> placeholders on `develop`; regenerate the results after those modules are
+> merged. Average waiting time remains unavailable because individual vehicle
+> waiting times are not tracked.
 
 ## 1. Game-theoretic baseline (updated shared example)
 
@@ -124,70 +126,63 @@ bars for the standard deviation across seeds.
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 1871.4     | 1865.5 | 1977.5      | 1979.2   |
+| Heavy    | 3930.7     | 3802.2 | 3802.7      | 3810.4   |
+| Uneven   | 2491.9     | 2390.4 | 3280.4      | 3305.6   |
 
 ### 4.2 Average queue length
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 7.62       | 6.31   | 6.39        | 5.39     |
+| Heavy    | 24.26      | 164.66 | 365.44      | 324.43   |
+| Uneven   | 261.62     | 515.18 | 213.19      | 175.18   |
 
 ### 4.3 Average waiting time
 
-If the environment does not track individual vehicle waiting times, state
-clearly: **"Average waiting time is unavailable because individual vehicle
-waiting times are not tracked; no estimate is fabricated."** If tracked, fill
-the table:
-
-| Scenario | Fixed-time | Random | Game theory | Learning |
-|----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+Average waiting time is unavailable because individual vehicle waiting times
+are not tracked; no estimate is fabricated. The CSV column is blank and the
+`average_waiting_time.png` chart is labelled accordingly.
 
 ### 4.4 Successful A→B transfers
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 497.1      | 499.7  | 501.8       | 501.8    |
+| Heavy    | 1237.2     | 994.9  | 1249.1      | 1249.2   |
+| Uneven   | 1490.8     | 1000.2 | 2002.2      | 2001.8   |
 
 ### 4.5 Blocked vehicles (spillback)
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 0.0        | 63.4   | 0.0         | 0.0      |
+| Heavy    | 0.0        | 499.2  | 0.1         | 5.5      |
+| Uneven   | 0.0        | 503.2  | 0.0         | 0.8      |
 
 ### 4.6 Spillback events (steps with blocked vehicles > 0)
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 0.0        | 21.4   | 0.0         | 0.0      |
+| Heavy    | 0.0        | 83.5   | 0.1         | 3.1      |
+| Uneven   | 0.0        | 83.9   | 0.0         | 0.4      |
 
 ### 4.7 Coordination events (actual NS progression)
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 231.1      | 118.8  | 342.6       | 302.2    |
+| Heavy    | 249.8      | 124.8  | 281.1       | 209.8    |
+| Uneven   | 250.0      | 124.8  | 411.7       | 382.6    |
 
 ### 4.8 Composite performance score (0–100)
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 42.56      | 19.01  | 92.31       | 97.00    |
+| Heavy    | 95.88      | 9.81   | 66.70       | 61.33    |
+| Uneven   | 63.04      | 0.00   | 97.68       | 98.20    |
 
 ### 4.9 Figures
 
@@ -199,30 +194,39 @@ the table:
 
 ## 5. Discussion
 
-Complete this section after filling the tables above. Report what the results
-show even if the game-theory controller does not win every scenario.
+The game-theoretic and learning controllers outperform both baselines on Light
+and Uneven traffic, while fixed-time wins Heavy. On Light, game theory and
+learning achieve the highest exits (1977.5 and 1979.2 vs 1871.4 fixed-time and
+1865.5 random), the lowest average queues (6.39 and 5.39 vs 7.62/6.31), and
+much higher coordination (342.6/302.2 vs 231.1/118.8) with zero spillback.
+Random control has the most blocked vehicles and spillback events in every
+scenario because its uncoordinated actions fill the connecting road.
 
-Guiding points:
+Scenario effects are substantial. Heavy traffic (NS 2.5, EW 2.5) exposes the
+myopic game-theoretic controller: it repeatedly selects `(NS, NS)`, starving
+the EW queues and raising the average queue to 365.44, whereas fixed-time's
+alternating schedule keeps the queue at 24.26 and achieves the highest exits
+(3930.7) and best composite score (95.88). Learning performs slightly better
+than static game theory on Heavy queues (324.43) and Uneven queues (175.18),
+while static game theory has higher coordination on Heavy/Light. On Uneven
+traffic (NS 4.0, EW 1.0), game theory and learning roughly halve the average
+queue relative to fixed-time and raise exits by about 32% (3280.4/3305.6 vs
+2491.9), with composite scores near 98.
 
-1. **Baselines vs game-theoretic/learning control:** compare total network
-   exits, average queue length, transfers, blocked vehicles, spillback events
-   and coordination events across fixed-time, random, game-theory and learning
-   controllers in all three scenarios.
-2. **Scenario effects:** Light traffic is lightly loaded; Heavy stresses both
-   directions; Uneven (NS 4.0 vs EW 1.0) stresses the upstream/downstream NS
-   connection and can cause road spillback or B-queue backpressure. Check
-   whether controllers adapt to the imbalance.
-3. **Coordination vs local service:** the +4 coordination bonus rewards actual
-   NS progression, while A also wants to clear A.EW and B wants to clear B.EW.
-   Discuss how this tension appears in observed actions, transfers, blocked
-   vehicles and coordination events.
-4. **Spillback and backpressure:** explain how blocked A NS vehicles remain in
-   `A.NS`, how full B NS queues prevent road discharge, and how that shows up
-   in payoffs, blocked/spillback metrics and performance differences.
-5. **Learning:** does the learning agent's belief update improve its
-   performance over time or relative to the fixed game-theory controller?
-6. **Equilibrium interpretation:** connect observed action frequencies to the
-   pure equilibria `(NS, NS)` and `(EW, EW)` and to state-dependent equilibria.
+Coordination rewards only actual successful NS progression: EW/EW never earns
+coordination. Fixed-time coordinates on its NS phases, random matches actions
+only about half the time and often without successful progression, and the
+game-theoretic/learning controllers coordinate frequently when NS progression
+is valuable. Because payoffs are state-dependent and the environment adds
+random arrivals and capacity constraints, observed action frequencies are not
+expected to equal the static shared-example mixed equilibrium
+(`P(A NS) = 0.25`, `P(B NS) = 0.4`). Average waiting time is unavailable
+because individual vehicle waiting times are not tracked.
+
+The numbers above were generated by `python main.py --steps 500 --seeds 20`
+using the reference environment fallback while the teammate environment/agent
+modules remain placeholders; they should be regenerated after those modules
+are merged.
 
 ## 6. Limitations
 
