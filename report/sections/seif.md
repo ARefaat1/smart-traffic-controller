@@ -1,12 +1,9 @@
 # Report Sections — Seif (Member 3, Technical Lead)
 
-Draft sections for the final report: **System Design**, **Pure Nash
-Equilibrium**, and **Performance Analysis**, updated for the two-action design
-(issue #3).
-
-> Simulation-result tables are marked `[pending]` until the teammate modules
-> (environment, controllers, experiment runner, agents) are merged. Run
-> `python main.py` and use the printed summary table / CSV files to fill them.
+Sections for the final report: **System Design**, **Pure Nash Equilibrium**,
+and **Performance Analysis**, updated for the two-action design (issue #3).
+Simulation results were produced by `python main.py --steps 500 --seeds 20`
+with the implemented environment and controllers.
 
 ## 1. System Design
 
@@ -141,9 +138,9 @@ files, prints an aggregated summary table, and generates four figures:
 The repository follows a Git flow workflow: feature branches are created from
 `develop` and integrated through pull requests, while `main` is kept stable for
 releases. Automated tests cover the 2×2 normal form, pure Nash equilibrium,
-metrics/charts, and end-to-end integration (including conservation, capacity,
-spillback, coordination and seeded reproducibility with a reference test
-harness while teammate modules are pending).
+metrics/charts, environment dynamics and end-to-end integration (including
+conservation, capacity, spillback, coordination and seeded reproducibility
+with the real `TrafficEnvironment`).
 
 ## 2. Pure Nash Equilibrium
 
@@ -302,95 +299,96 @@ inputs.
 
 ### 3.3 Results
 
+All values are means over 20 seeds (500 steps each), produced by
+`python main.py --steps 500 --seeds 20` with the real `TrafficEnvironment`.
+
 **Total network exits** (higher is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 1871.4     | 1865.5 | 1977.5      | 1979.2   |
+| Heavy    | 3930.7     | 3802.2 | 3802.7      | 3810.4   |
+| Uneven   | 2491.9     | 2390.4 | 3280.4      | 3305.6   |
 
 **Average queue length** (lower is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 7.62       | 6.31   | 6.39        | 5.39     |
+| Heavy    | 24.26      | 164.66 | 365.44      | 324.43   |
+| Uneven   | 261.62     | 515.18 | 213.19      | 175.18   |
 
-**Average waiting time** (unavailable if not tracked; fill only if tracked):
-
-| Scenario | Fixed-time | Random | Game theory | Learning |
-|----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+**Average waiting time:** unavailable (`n/a`) because individual vehicle
+waiting times are not tracked; no estimate is fabricated.
 
 **Successful A→B transfers** (higher is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 497.1      | 499.7  | 501.8       | 501.8    |
+| Heavy    | 1237.2     | 994.9  | 1249.1      | 1249.2   |
+| Uneven   | 1490.8     | 1000.2 | 2002.2      | 2001.8   |
 
 **Blocked vehicles** (lower is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 0.0        | 63.4   | 0.0         | 0.0      |
+| Heavy    | 0.0        | 499.2  | 0.1         | 5.5      |
+| Uneven   | 0.0        | 503.2  | 0.0         | 0.8      |
 
 **Spillback events** (lower is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 0.0        | 21.4   | 0.0         | 0.0      |
+| Heavy    | 0.0        | 83.5   | 0.1         | 3.1      |
+| Uneven   | 0.0        | 83.9   | 0.0         | 0.4      |
 
 **Coordination events** (higher is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 231.1      | 118.8  | 342.6       | 302.2    |
+| Heavy    | 249.8      | 124.8  | 281.1       | 209.8    |
+| Uneven   | 250.0      | 124.8  | 411.7       | 382.6    |
 
 **Composite performance score** (0–100, higher is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
-| Light    | [pending]  | [pending] | [pending] | [pending] |
-| Heavy    | [pending]  | [pending] | [pending] | [pending] |
-| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+| Light    | 42.56      | 19.01  | 92.31       | 97.00    |
+| Heavy    | 95.88      | 9.81   | 66.70       | 61.33    |
+| Uneven   | 63.04      | 0.00   | 97.68       | 98.20    |
 
-Figures: `results/figures/average_waiting_time.png`,
+Figures: `results/figures/average_waiting_time.png` (labelled unavailable),
 `queue_length.png`, `throughput.png`, and `performance_comparison.png`.
 
 ### 3.4 Discussion
 
-[To be completed after simulation results are available.]
-
-The discussion should compare controllers across all three scenarios using
-total network exits, average queue length, average waiting time where tracked,
-successful A→B transfers, blocked vehicles, spillback events and coordination
-performance. Report what the results show honestly even if the game-theory
-controller does not win every scenario. Points to cover:
-
-- Whether game-theoretic/learning control increases network exits or reduces
-  queues, blocked vehicles and spillback relative to fixed-time and random
-  baselines.
-- Scenario effects: Light is lightly loaded; Heavy stresses both directions;
-  Uneven stresses the upstream/downstream NS connection and can create road
-  spillback or B-queue backpressure.
-- Tension between the +4 coordination bonus for actual NS progression and each
-  intersection's incentive to clear its own queue.
-- Whether belief learning improves over time and how it compares with the
-  static game-theoretic controller.
-- Connection between observed action frequencies and the pure/mixed equilibria
-  of the game.
+- **Light and Uneven:** game-theoretic and learning control outperform both
+  baselines. On Light they reach 1977.5/1979.2 exits versus 1871.4/1865.5,
+  lower queues (6.39/5.39 vs 7.62/6.31) and much higher coordination
+  (342.6/302.2 vs 231.1/118.8) with zero spillback. On Uneven they roughly
+  halve the average queue relative to fixed-time (213.19/175.18 vs 261.62) and
+  raise exits by about 32% (3280.4/3305.6 vs 2491.9).
+- **Heavy:** fixed-time wins because the myopic game-theoretic controller
+  repeatedly selects `(NS, NS)`, which starves EW queues and raises the average
+  queue to 365.44 versus 24.26 for fixed-time (composite score 95.88). Learning
+  reduces the queue to 324.43 but still trails fixed-time.
+- **Random baseline:** uncoordinated actions fill the connecting road and
+  trigger substantial spillback (about 500 blocked vehicles and 83–84
+  spillback steps on Heavy and Uneven), giving the worst scores on those
+  scenarios.
+- **Learning:** the belief-based controller is competitive with static game
+  theory, with lower average queues on Heavy and Uneven and slightly higher
+  Uneven exits, though it incurs a few spillback events and slightly lower
+  coordination on Light and Heavy.
+- **Coordination and equilibria:** coordination rewards only actual NS
+  progression (EW/EW never counts). Realized action frequencies need not match
+  the static shared-example mixed equilibrium because payoffs are
+  state-dependent and arrivals/capacities vary over time. Average waiting time
+  remains unavailable because individual waiting times are not tracked.
 
 ### 3.5 Limitations
 

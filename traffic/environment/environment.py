@@ -8,6 +8,8 @@ B receiving from the road, A action, validation, event info.
 
 from __future__ import annotations
 
+import numpy as np
+
 from traffic.environment.traffic_generator import (
     DEFAULT_RATES,
     PoissonArrivalGenerator,
@@ -16,7 +18,7 @@ from traffic.game_theory.normal_form import (
     ACTIONS,
     COORDINATION_BONUS,
     GREEN_CAPACITY,
-    _validate_state,
+    validate_state,
 )
 
 
@@ -42,6 +44,39 @@ def _validate_actions(actions):
     return {"A": actions["A"], "B": actions["B"]}
 
 
+def _is_non_negative_int(value):
+    return (
+        isinstance(value, (int, np.integer))
+        and not isinstance(value, bool)
+        and int(value) >= 0
+    )
+
+
+def _validate_arrivals(arrivals):
+    """Validate and copy one arrival sample ``{A: {NS, EW}, B: {NS, EW}}``."""
+    if not isinstance(arrivals, dict) or set(arrivals) != {"A", "B"}:
+        raise ValueError(
+            "Arrival generator sample() must contain exactly A and B."
+        )
+    cleaned = {}
+    for intersection in ("A", "B"):
+        queues = arrivals[intersection]
+        if not isinstance(queues, dict) or set(queues) != {"NS", "EW"}:
+            raise ValueError(
+                f"Arrival sample for {intersection} must contain exactly NS and EW."
+            )
+        cleaned[intersection] = {}
+        for direction in ("NS", "EW"):
+            count = queues[direction]
+            if not _is_non_negative_int(count):
+                raise ValueError(
+                    f"Arrival count {intersection}.{direction} must be a "
+                    "non-negative integer."
+                )
+            cleaned[intersection][direction] = int(count)
+    return cleaned
+
+
 class TrafficEnvironment:
     """Queue and connecting-road environment for intersections A and B.
 
@@ -59,7 +94,7 @@ class TrafficEnvironment:
         arrival_rates=None,
         arrival_generator=None,
     ):
-        _validate_state(state)
+        validate_state(state)
         self._state = _copy_state(state)
         if arrival_generator is not None:
             if scenario is not None or arrival_rates is not None or seed is not None:
@@ -89,14 +124,16 @@ class TrafficEnvironment:
         action_A, action_B = actions["A"], actions["B"]
         state = _copy_state(self._state)
 
-        # 1. Generate arrivals.
-        arrivals = self._arrival_generator.sample()
+        # 1. Generate arrivals and validate the sample before touching state.
+        arrivals = _validate_arrivals(self._arrival_generator.sample())
 
         # 2. Add arrivals; reject B.NS arrivals that do not fit.
         state["A"]["NS"] += arrivals["A"]["NS"]
         state["A"]["EW"] += arrivals["A"]["EW"]
         state["B"]["EW"] += arrivals["B"]["EW"]
-        free_b_ns = state["B_queue_capacity"] - state["B"]["NS"]
+        free_b_ns = max(
+            0, state["B_queue_capacity"] - state["B"]["NS"]
+        )
         accepted_b_ns = min(arrivals["B"]["NS"], free_b_ns)
         overflow = arrivals["B"]["NS"] - accepted_b_ns
         state["B"]["NS"] += accepted_b_ns
@@ -106,7 +143,9 @@ class TrafficEnvironment:
         if action_B == "NS":
             served_B_NS = min(state["B"]["NS"], GREEN_CAPACITY)
             state["B"]["NS"] -= served_B_NS
-            free_b_ns = state["B_queue_capacity"] - state["B"]["NS"]
+            free_b_ns = max(
+                0, state["B_queue_capacity"] - state["B"]["NS"]
+            )
             received = min(
                 state["road_occupancy"], GREEN_CAPACITY, free_b_ns
             )
@@ -120,7 +159,9 @@ class TrafficEnvironment:
         served_A_EW = transferred = blocked = 0
         if action_A == "NS":
             requested = min(state["A"]["NS"], GREEN_CAPACITY)
-            free_road = state["road_capacity"] - state["road_occupancy"]
+            free_road = max(
+                0, state["road_capacity"] - state["road_occupancy"]
+            )
             transferred = min(requested, free_road)
             state["A"]["NS"] -= transferred
             state["road_occupancy"] += transferred
@@ -130,7 +171,7 @@ class TrafficEnvironment:
             state["A"]["EW"] -= served_A_EW
 
         # 6. Validate the updated state.
-        _validate_state(state)
+        validate_state(state)
 
         # 7. Record event counts.
         arrivals_total = (
@@ -165,6 +206,7 @@ class TrafficEnvironment:
             "coordination_events": coordination,
             "coordination_reward": coordination * COORDINATION_BONUS,
             "overflow": overflow,
+            "unaccepted": overflow,
             "road_occupancy": state["road_occupancy"],
         }
 

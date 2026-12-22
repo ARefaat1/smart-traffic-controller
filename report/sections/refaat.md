@@ -288,9 +288,8 @@ The three main profiles check as follows:
 - **`(EW, EW)`:** A serves 4 and B serves 5. No NS vehicle progresses, so
   coordination is 0 and the payoffs are `4` and `5`.
 
-Two further profiles complete the matrices:
+The remaining profile completes the matrices:
 
-- `(NS, EW)` for B is 5, as above; `(NS, NS)` for B is 8.
 - `(EW, NS)`: B receives 2 and earns `2 + 2 = 4` without coordination, while
   A serves 4 EW vehicles and earns 4.
 
@@ -318,7 +317,14 @@ The implementation is split across the following modules:
   actions, spillback, backpressure, overflow and event accounting.
 - `tests/test_environment.py`: tests for the shared payoffs, validation,
   conservation, capacities, spillback, backpressure, coordination, arrival
-  scenarios and seeded 500-step reproducibility.
+  scenarios, generator sample validation and seeded 500-step reproducibility.
+
+`traffic/simulation/experiments.py` and `main.py` use `TrafficEnvironment`
+and `PoissonArrivalGenerator` by default; `ReferenceEnvironment` remains only
+as a deprecated compatibility wrapper around `TrafficEnvironment`.
+`tests/test_integration.py` exercises the real environment, and
+`tests/test_simulation.py` checks that the experiment runner defaults to it
+and that a direct real-environment run matches the runner's metrics.
 
 The tests cover the following specific behaviours:
 

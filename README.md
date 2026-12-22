@@ -179,11 +179,10 @@ pytest
 `main.py` first prints the shared-example payoff matrices and pure Nash
 equilibria, then calls the experiment runner to write the three result CSV
 files with fixed seeds, validates and aggregates them, and generates all four
-charts. While the environment module owned by Refaat is still a placeholder,
-the experiment runner uses a built-in reference environment implementing the
-agreed two-action physical model and accepts an optional
-`environment_factory` for later integration, so the complete pipeline runs
-end-to-end today.
+charts. The experiment runner uses the implemented `TrafficEnvironment` by
+default and still accepts an optional `environment_factory` for tests or
+dependency injection; `ReferenceEnvironment` remains only as a deprecated
+compatibility wrapper around the same class.
 
 ### Implementation status
 
@@ -197,12 +196,13 @@ end-to-end today.
 | Beliefs over `{"NS","EW"}` with per-step updates | `traffic/agents/beliefs.py` | Implemented |
 | Intelligent simultaneous learning agents with seeded exploration | `traffic/agents/agents.py` | Implemented |
 | Fixed-time, random, game-theory and learning controllers | `traffic/simulation/controllers.py` | Implemented |
-| Experiment runner, CSV outputs and reference environment fallback | `traffic/simulation/experiments.py` | Implemented |
+| Environment and generator (seven-step queue dynamics, spillback, backpressure, seeded Poisson arrivals) | `traffic/environment/environment.py`, `traffic/environment/traffic_generator.py` | Implemented |
+| Experiment runner and CSV outputs (uses `TrafficEnvironment` by default) | `traffic/simulation/experiments.py` | Implemented |
 | Metrics & charts (updated two-action metrics) | `traffic/simulation/metrics.py` | Implemented |
 | Entry-point integration | `main.py` | Implemented |
-| Tests (pure Nash, game theory, simulation, agents, metrics, integration) | `tests/test_pure_nash.py`, `tests/test_game_theory.py`, `tests/test_simulation.py`, `tests/test_agents.py`, `tests/test_metrics.py`, `tests/test_integration.py` | Implemented |
-| Methodology (dominance, IESDS, best response, mixed Nash, controllers, experiments, extensive form, beliefs, agents) | `docs/methodology.md` | Implemented |
-| Environment and generator | `traffic/environment/environment.py`, `traffic/environment/traffic_generator.py` | Pending teammate branch (issue #1) |
+| Tests (pure Nash, game theory, simulation, agents, metrics, environment, integration) | `tests/test_pure_nash.py`, `tests/test_game_theory.py`, `tests/test_simulation.py`, `tests/test_agents.py`, `tests/test_metrics.py`, `tests/test_environment.py`, `tests/test_integration.py` | Implemented |
+| Methodology (dominance, IESDS, best response, mixed Nash, controllers, environment, experiments, extensive form, beliefs, agents) | `docs/methodology.md` | Implemented |
+| Report sections and assembled report | `report/sections/*.md`, `report/final_report.md` | Implemented |
 
 ## Agreed module interfaces
 
@@ -234,6 +234,11 @@ end-to-end today.
 - `controller.choose(state)` → `{"A": "NS"|"EW", "B": "NS"|"EW"}`;
   `create_controller(name, seed=None)` supports `fixed_time`, `random`,
   `game_theory` and `learning`.
+- `TrafficEnvironment(state, scenario=None, seed=None, *, arrival_rates=None,
+  arrival_generator=None)` implements the two-action queue/road model;
+  `PoissonArrivalGenerator(scenario=None, seed=None, *, rates=None)` and
+  `sample_poisson_arrivals(rng, rates)` produce seeded arrivals for
+  `A.NS`, `A.EW`, `B.NS`, `B.EW`.
 - `env.step(actions)` → `(next_state, arrivals, info)`.
 
 ### Environment `info` contract
@@ -251,7 +256,10 @@ end-to-end today.
 - `coordination_events`: int (0/1 per step; actual successful NS progression
   only).
 - `coordination_reward`: int (0 or 4 per step).
-- `overflow`: int (optional unaccepted arrivals when B queue is full).
+- `overflow` / `unaccepted`: int (unaccepted arrivals when B queue is full).
+- `arrivals`: nested dict of generated `A.NS`, `A.EW`, `B.NS`, `B.EW` counts;
+  `arrivals_total`: total generated arrivals.
+- `local_service`: `{"A_EW": ..., "B_NS": ..., "B_EW": ...}` exit breakdown.
 
 - `experiments.run_experiments(steps=..., seeds=..., output_dir=...)` writes
   `baseline_results.csv`, `game_theory_results.csv` and

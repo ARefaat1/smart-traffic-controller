@@ -56,7 +56,7 @@ def _is_non_negative_int(value):
     )
 
 
-def _validate_state(state):
+def validate_state(state):
     """Validate the agreed state dictionary."""
     if not isinstance(state, dict) or set(state) != _STATE_KEYS:
         raise ValueError(
@@ -84,6 +84,10 @@ def _validate_state(state):
         raise ValueError("B.NS must not exceed B_queue_capacity.")
 
 
+# Backwards-compatible private alias for callers that used the old name.
+_validate_state = validate_state
+
+
 def evaluate_profile(state, action_A, action_B):
     """Evaluate the deterministic one-step outcome for one action profile.
 
@@ -97,7 +101,7 @@ def evaluate_profile(state, action_A, action_B):
         ``transferred_A``, ``received_B``, ``blocked_A``, ``coordination``,
         ``payoff_A``, ``payoff_B`` and ``road_occupancy_after``.
     """
-    _validate_state(state)
+    validate_state(state)
     if action_A not in ACTIONS:
         raise ValueError(f"Action A must be one of {ACTIONS}; got {action_A!r}.")
     if action_B not in ACTIONS:
@@ -179,7 +183,7 @@ def build_payoffs(state):
         rows = A's action and columns = B's action in ``ACTIONS`` order
         ``("NS", "EW")``.
     """
-    _validate_state(state)
+    validate_state(state)
 
     payoff_A = np.zeros((len(ACTIONS), len(ACTIONS)), dtype=float)
     payoff_B = np.zeros((len(ACTIONS), len(ACTIONS)), dtype=float)

@@ -2,13 +2,11 @@
 
 Owner: Seif
 
-The environment, controllers and experiment runner (owned by Refaat, Mazen and
-Kareem) are still placeholders on ``develop``. These integration tests use a
-reference environment/controller harness inside the test module that follows
-the updated issue contract, and inject a fake ``run_experiments`` into the
-pipeline. This verifies the one-command orchestration, metric accounting,
-conservation/capacity invariants, seeded reproducibility, absence of ``RED``,
-controller comparison and generation of every required CSV and chart.
+These integration tests use the real two-action environment and controllers
+and also inject a fake ``run_experiments`` into the pipeline to verify the
+one-command orchestration. They check metric accounting, conservation/capacity
+invariants, seeded reproducibility, absence of ``RED``, controller comparison
+and generation of every required CSV and chart.
 """
 
 from __future__ import annotations
@@ -20,6 +18,7 @@ import numpy as np
 import pytest
 
 import main
+from traffic.environment.environment import TrafficEnvironment
 from traffic.game_theory.normal_form import (
     ACTIONS,
     COORDINATION_BONUS,
@@ -55,137 +54,8 @@ EXPECTED_A = np.array([[10.0, 0.0], [4.0, 4.0]])
 EXPECTED_B = np.array([[8.0, 5.0], [4.0, 5.0]])
 
 
-class ReferenceEnvironment:
-    """Reference two-action environment implementing the issue #1/#3 contract.
-
-    Used only by integration tests until the real environment module lands.
-    """
-
-    def __init__(self, state, arrival_rates=None, seed=0):
-        self.state = {
-            "A": dict(state["A"]),
-            "B": dict(state["B"]),
-            "road_occupancy": int(state["road_occupancy"]),
-            "road_capacity": int(state["road_capacity"]),
-            "B_queue_capacity": int(state["B_queue_capacity"]),
-        }
-        self.arrival_rates = dict(arrival_rates or {"NS": 0.0, "EW": 0.0})
-        self.rng = np.random.default_rng(seed)
-
-    def _sample_arrivals(self):
-        rates = self.arrival_rates
-        return {
-            "A": {
-                "NS": int(self.rng.poisson(rates["NS"])),
-                "EW": int(self.rng.poisson(rates["EW"])),
-            },
-            "B": {
-                "NS": int(self.rng.poisson(rates["NS"])),
-                "EW": int(self.rng.poisson(rates["EW"])),
-            },
-        }
-
-    def step(self, actions):
-        if not isinstance(actions, dict) or set(actions) != {"A", "B"}:
-            raise ValueError("actions must be a dict with keys A and B.")
-        for intersection, action in actions.items():
-            if action not in ACTIONS:
-                raise ValueError(
-                    f"Action for {intersection} must be 'NS' or 'EW'; "
-                    f"got {action!r} (RED is not allowed)."
-                )
-
-        state = self.state
-        # 1. Generate external arrivals.
-        arrivals = self._sample_arrivals()
-
-        # 2. Add arrivals to queues; B.NS is bounded by B_queue_capacity.
-        state["A"]["NS"] += arrivals["A"]["NS"]
-        state["A"]["EW"] += arrivals["A"]["EW"]
-        state["B"]["EW"] += arrivals["B"]["EW"]
-        free_b_ns = max(0, state["B_queue_capacity"] - state["B"]["NS"])
-        accepted_b_ns = min(arrivals["B"]["NS"], free_b_ns)
-        overflow = arrivals["B"]["NS"] - accepted_b_ns
-        state["B"]["NS"] += accepted_b_ns
-
-        # 3-4. B service and road->B receipt (only when B chooses NS).
-        served_B_NS = 0
-        served_B_EW = 0
-        received = 0
-        if actions["B"] == "NS":
-            served_B_NS = min(state["B"]["NS"], GREEN_CAPACITY)
-            state["B"]["NS"] -= served_B_NS
-            free_space = max(0, state["B_queue_capacity"] - state["B"]["NS"])
-            received = min(state["road_occupancy"], GREEN_CAPACITY, free_space)
-            state["road_occupancy"] -= received
-            state["B"]["NS"] += received
-        else:
-            served_B_EW = min(state["B"]["EW"], GREEN_CAPACITY)
-            state["B"]["EW"] -= served_B_EW
-
-        # 5. A action.
-        served_A_EW = 0
-        transferred = 0
-        blocked = 0
-        if actions["A"] == "NS":
-            requested = min(state["A"]["NS"], GREEN_CAPACITY)
-            available_road = max(
-                0, state["road_capacity"] - state["road_occupancy"]
-            )
-            transferred = min(requested, available_road)
-            state["A"]["NS"] -= transferred
-            state["road_occupancy"] += transferred
-            blocked = requested - transferred
-        else:
-            served_A_EW = min(state["A"]["EW"], GREEN_CAPACITY)
-            state["A"]["EW"] -= served_A_EW
-
-        # 6. Capacities and non-negativity are enforced by construction.
-        assert 0 <= state["road_occupancy"] <= state["road_capacity"]
-        assert 0 <= state["B"]["NS"] <= state["B_queue_capacity"]
-        for intersection in ("A", "B"):
-            for direction in ("NS", "EW"):
-                assert state[intersection][direction] >= 0
-
-        # 7. Event info.
-        network_exits = served_A_EW + served_B_NS + served_B_EW
-        coordination_event = int(
-            actions["A"] == "NS"
-            and actions["B"] == "NS"
-            and (transferred > 0 or received > 0)
-        )
-        info = {
-            "arrivals": arrivals,
-            "arrivals_total": sum(
-                arrivals["A"].values()
-            ) + sum(arrivals["B"].values()),
-            "served_A_EW": served_A_EW,
-            "served_B_NS": served_B_NS,
-            "served_B_EW": served_B_EW,
-            "local_service": {
-                "A_EW": served_A_EW,
-                "B_NS": served_B_NS,
-                "B_EW": served_B_EW,
-            },
-            "transfers": transferred,
-            "received": received,
-            "blocked": blocked,
-            "spillback_events": 1 if blocked > 0 else 0,
-            "network_exits": network_exits,
-            "coordination_events": coordination_event,
-            "coordination_reward": coordination_event * COORDINATION_BONUS,
-            "overflow": overflow,
-            "road_occupancy": state["road_occupancy"],
-            "actions": dict(actions),
-        }
-        next_state = {
-            "A": dict(state["A"]),
-            "B": dict(state["B"]),
-            "road_occupancy": state["road_occupancy"],
-            "road_capacity": state["road_capacity"],
-            "B_queue_capacity": state["B_queue_capacity"],
-        }
-        return next_state, arrivals, info
+# Integration tests exercise the real environment implementation.
+ReferenceEnvironment = TrafficEnvironment
 
 
 def _state_total(state):

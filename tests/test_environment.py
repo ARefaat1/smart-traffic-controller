@@ -366,3 +366,68 @@ def test_same_seed_reproduces_500_step_run_for_each_scenario(scenario):
     assert trace_a == trace_b
     assert arrivals_a != arrivals_c
     assert trace_a != trace_c
+
+
+def test_generator_returns_four_integer_counts_in_fixed_order():
+    generator_a = PoissonArrivalGenerator("Heavy", seed=123)
+    generator_b = PoissonArrivalGenerator("Heavy", seed=123)
+    samples_a = [generator_a.sample() for _ in range(5)]
+    samples_b = [generator_b.sample() for _ in range(5)]
+
+    assert samples_a == samples_b
+    for sample in samples_a:
+        assert set(sample) == {"A", "B"}
+        for intersection in ("A", "B"):
+            assert set(sample[intersection]) == {"NS", "EW"}
+            for count in sample[intersection].values():
+                assert isinstance(count, int)
+                assert count >= 0
+
+    direct = sample_poisson_arrivals(
+        np.random.default_rng(123), SCENARIO_MEANS["Heavy"]
+    )
+    fresh = PoissonArrivalGenerator("Heavy", seed=123).sample()
+    assert direct == fresh
+    assert direct == samples_a[0]
+
+
+@pytest.mark.parametrize(
+    "bad_sample",
+    [
+        [],
+        {"A": {"NS": 0, "EW": 0}},
+        {"A": {"NS": 0, "EW": 0}, "B": {"NS": 0, "EW": 0}, "C": {}},
+        {"A": {"NS": 0, "RED": 0}, "B": {"NS": 0, "EW": 0}},
+        {"A": {"NS": -1, "EW": 0}, "B": {"NS": 0, "EW": 0}},
+        {"A": {"NS": 1.5, "EW": 0}, "B": {"NS": 0, "EW": 0}},
+        {"A": {"NS": True, "EW": 0}, "B": {"NS": 0, "EW": 0}},
+    ],
+)
+def test_malformed_arrival_generator_sample_is_rejected_without_state_change(
+    bad_sample,
+):
+    class BadArrivals:
+        def sample(self):
+            return bad_sample
+
+    env = TrafficEnvironment(
+        make_state(a_ns=2), arrival_generator=BadArrivals()
+    )
+    before = env.state
+    with pytest.raises(ValueError):
+        env.step({"A": "NS", "B": "NS"})
+    assert env.state == before
+
+
+def test_state_property_is_a_defensive_copy_and_overflow_alias_is_reported():
+    env = TrafficEnvironment(make_state(b_ns=5))
+    exposed = env.state
+    exposed["A"]["NS"] = 999
+    assert env.state["A"]["NS"] == 0
+
+    next_state, _, info = TrafficEnvironment(
+        make_state(b_ns=5),
+        arrival_generator=FixedArrivals(b_ns=3),
+    ).step({"A": "EW", "B": "NS"})
+    assert info["overflow"] == info["unaccepted"] == 2
+    assert next_state["B"]["NS"] == 0

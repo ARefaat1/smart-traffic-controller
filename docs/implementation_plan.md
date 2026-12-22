@@ -2,9 +2,15 @@
 
 Owner: Refaat
 
-This plan covers the remaining two-action work after reviewing `develop`. The
-normal-form module is already implemented, while the environment, arrival
-generator and their tests are still placeholders.
+> **Status:** implemented. `TrafficEnvironment` and `PoissonArrivalGenerator`
+> are integrated into `experiments.py`/`main.py`, the real environment is used
+> in integration tests, results/charts are regenerated, and the assembled
+> Markdown report and `report/final_report.pdf` are complete. The plan below is
+> kept as the original working plan.
+
+This plan covers the remaining two-action work after reviewing `develop`. At
+planning time the normal-form module was already implemented, while the
+environment, arrival generator and their tests were still placeholders.
 
 ## 1. Keep `normal_form.py` unchanged
 

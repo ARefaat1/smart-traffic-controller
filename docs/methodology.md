@@ -498,11 +498,12 @@ and runs all four controllers on all three scenarios with fixed seeds
 files; controller actions are validated to be only `"NS"`/`"EW"` at every
 step.
 
-`ReferenceEnvironment` implements the agreed two-action physical model and
-seeded Poisson arrivals while the environment/generator modules owned by
-Refaat remain placeholders. `run_single_run` and `run_experiments` accept
-an optional `environment_factory` so the real environment can be injected
-without changing the runner or CSV schema.
+`run_single_run` and `run_experiments` use
+:class:`traffic.environment.environment.TrafficEnvironment` by default and
+accept an optional `environment_factory` for tests or dependency injection
+without changing the runner or CSV schema. `ReferenceEnvironment` remains only
+as a deprecated compatibility wrapper around `TrafficEnvironment` for older
+callers; there is no second environment implementation.
 
 Each run records per-step total intersection queue length and the environment
 `info` dict, then aggregates via
@@ -532,7 +533,7 @@ The required columns from `metrics.REQUIRED_COLUMNS` are a subset of these.
 `tests/test_simulation.py` verifies mixed Nash probabilities and edge cases,
 probability validation and `"RED"`/3×3 rejection, fixed-time determinism,
 seeded random reproducibility and uniformity, two-action outputs, controller
-validation, reference-environment transfer/receipt accounting and EW/EW zero
+validation, environment transfer/receipt accounting and EW/EW zero
 coordination, experiment smoke tests, required CSV columns, saved CSV files,
 20-seed row counts, fixed-seed determinism and the end-to-end `main.py`
 pipeline.
@@ -656,3 +657,70 @@ beliefs, reset behaviour, agent expected payoffs and choices, simultaneous
 independence, learning changing decisions, seeded reproducibility and
 validation.
 
+
+## 14. Queue environment and traffic generator
+
+`traffic/environment/traffic_generator.py` defines the three scenario means
+(Light `NS=1.0, EW=1.0`, Heavy `NS=2.5, EW=2.5`, Uneven `NS=4.0, EW=1.0`)
+plus the zero-arrival default. `PoissonArrivalGenerator(scenario, seed)` holds
+one persistent `numpy.random.default_rng` instance and samples
+`A.NS`, `A.EW`, `B.NS`, `B.EW` in that fixed order, so the same scenario and
+seed reproduce the same arrival stream. Rates are validated as finite,
+non-negative, non-boolean numbers; malformed rate dictionaries and unknown
+scenarios raise `ValueError`. `sample_poisson_arrivals(rng, rates)` is the
+lower-level helper for an existing RNG, avoiding accidental stream resets.
+
+`traffic/environment/environment.py` implements `TrafficEnvironment(state,
+scenario=None, seed=None, *, arrival_rates=None, arrival_generator=None)`.
+It validates and defensively copies the state using the public
+`normal_form.validate_state`; `env.state` returns a copy. At most one arrival
+source may be supplied (scenario, custom rates, or an injected generator with
+`sample()`, otherwise arrivals are zero). Custom generator samples are
+validated as `{A: {NS, EW}, B: {NS, EW}}` non-negative integer counts before
+the state changes.
+
+Each `step(actions)` validates the simultaneous action dict (`"NS"`/`"EW"`
+only, `"RED"` rejected before sampling or state changes), then follows the
+seven-step bookkeeping order:
+
+1. generate external arrivals;
+2. add arrivals, accepting B.NS only up to `B_queue_capacity` and recording
+   excess as `overflow` (`unaccepted`);
+3. apply B's local service (`NS`: serve B.NS; `EW`: serve B.EW) up to
+   `GREEN_CAPACITY`;
+4. if B plays `NS`, receive from the connecting road up to
+   `min(road_occupancy, GREEN_CAPACITY, free B.NS space)`; newly received
+   vehicles cannot be served again in the same step;
+5. apply A's action using the post-receipt road occupancy: `NS` transfers what
+   fits on the road and records blocked vehicles remaining in `A.NS`, while
+   `EW` serves `A.EW` and transfers no NS vehicles;
+6. validate the updated state and capacity bounds;
+7. build `(next_state, arrivals, info)`.
+
+Vehicle conservation holds every step:
+
+```text
+initial queues + road occupancy + arrivals
+    = next queues + road occupancy + network exits + overflow
+```
+
+where network exits are exactly `served_A_EW + served_B_NS + served_B_EW`;
+transfers and receipts are internal movements, not exits. `info` includes
+`actions`, `arrivals`, `arrivals_total`, `served_A_EW`, `served_B_NS`,
+`served_B_EW`, `local_service`, `transfers`, `received`, `blocked`,
+`spillback_events`, `network_exits`, `coordination_events`,
+`coordination_reward`, `overflow`, `unaccepted` and `road_occupancy`.
+Coordination is awarded only when both intersections choose `NS` and at least
+one of `transfers > 0` or `received > 0`; EW/EW never earns it. The environment
+is an aggregate queue model and does not track individual waiting times, so
+`avg_waiting_time` remains unavailable rather than estimated.
+
+`tests/test_environment.py` covers shared-example payoffs, state/action
+validation, no side effects on invalid actions, 300-step conservation and
+bounds, road-full spillback, B-queue backpressure, overflow accounting, EW
+and NS receiving behaviour, coordination rules, shared-example bookkeeping,
+arrival shape/order, malformed generator samples and 500-step seeded
+reproducibility for all three scenarios. `tests/test_integration.py` uses the
+real `TrafficEnvironment`, and `tests/test_simulation.py` verifies that
+`run_single_run` defaults to it (with optional factory injection) and that a
+direct real-environment run matches the runner's metrics.
