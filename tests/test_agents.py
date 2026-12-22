@@ -9,10 +9,7 @@ import numpy as np
 import pytest
 
 from traffic.agents.agents import (
-    Agent,
-    AgentPair,
     IntelligentAgent,
-    SimultaneousAgentSystem,
     SimultaneousAgents,
     choose_simultaneously,
     update_agents,
@@ -704,11 +701,7 @@ def test_agent_validation_rejects_invalid_inputs_and_red():
 
 
 def test_agent_and_belief_aliases():
-    assert Agent is IntelligentAgent
-    assert SimultaneousAgentSystem is SimultaneousAgents
-    assert AgentPair is SimultaneousAgents
-
-    agent = Agent("A", seed=3)
+    agent = IntelligentAgent("A", seed=3)
     assert agent.intersection == "A"
     assert agent.neighbor == "B"
     assert repr(agent).startswith("IntelligentAgent(")

@@ -98,31 +98,6 @@ def _copy_state(state):
     }
 
 
-class ReferenceEnvironment(TrafficEnvironment):
-    """Deprecated compatibility wrapper around :class:`TrafficEnvironment`.
-
-    Preserves the old fallback constructor ``(state, arrival_rates=None,
-    seed=0)`` so existing callers and tests keep working without maintaining a
-    second, potentially divergent environment implementation.
-    """
-
-    def __init__(
-        self,
-        state,
-        arrival_rates=None,
-        seed=0,
-        *,
-        scenario=None,
-        arrival_generator=None,
-    ):
-        if arrival_generator is not None:
-            super().__init__(state, arrival_generator=arrival_generator)
-        elif scenario is not None:
-            super().__init__(state, scenario=scenario, seed=seed)
-        else:
-            super().__init__(state, arrival_rates=arrival_rates, seed=seed)
-
-
 def _is_int(value):
     return isinstance(value, (int, np.integer)) and not isinstance(value, bool)
 

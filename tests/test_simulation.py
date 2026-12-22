@@ -446,7 +446,7 @@ def test_create_controller_factory():
 
 
 def test_reference_environment_transfers_are_not_network_exits():
-    env = experiments.ReferenceEnvironment(SHARED_STATE)
+    env = TrafficEnvironment(SHARED_STATE)
     next_state, _arrivals, info = env.step({"A": "NS", "B": "EW"})
 
     assert info["network_exits"] == 5  # B.EW serves 5; transfers excluded
@@ -468,7 +468,7 @@ def test_reference_environment_transfers_are_not_network_exits():
 
 def test_reference_environment_ew_ew_has_zero_coordination():
     state = {**SHARED_STATE, "road_occupancy": 4}
-    env = experiments.ReferenceEnvironment(state)
+    env = TrafficEnvironment(state)
     _next_state, _arrivals, info = env.step({"A": "EW", "B": "EW"})
 
     assert info["coordination_events"] == 0
@@ -486,7 +486,7 @@ def test_reference_environment_ns_ns_coordination_on_actual_progression():
         "road_capacity": 6,
         "B_queue_capacity": 6,
     }
-    env = experiments.ReferenceEnvironment(state)
+    env = TrafficEnvironment(state)
     _next_state, _arrivals, info = env.step({"A": "NS", "B": "NS"})
 
     assert info["transfers"] == 6
@@ -496,7 +496,7 @@ def test_reference_environment_ns_ns_coordination_on_actual_progression():
 
 
 def test_reference_environment_rejects_red():
-    env = experiments.ReferenceEnvironment(SHARED_STATE)
+    env = TrafficEnvironment(SHARED_STATE)
     with pytest.raises(ValueError):
         env.step({"A": "RED", "B": "NS"})
     with pytest.raises(ValueError):
@@ -574,8 +574,6 @@ def test_run_single_run_uses_real_environment_by_default_and_via_injection():
         environment_factory=TrafficEnvironment,
     )
     assert injected_row == default_row
-    assert experiments.ReferenceEnvironment is not TrafficEnvironment
-    assert issubclass(experiments.ReferenceEnvironment, TrafficEnvironment)
 
     # Direct real-environment run matches the experiment runner row.
     env = TrafficEnvironment(

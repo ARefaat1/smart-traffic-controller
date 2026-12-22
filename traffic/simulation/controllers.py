@@ -186,5 +186,3 @@ def create_controller(name, seed=None):
         f"Unknown controller {name!r}; expected one of {CONTROLLER_NAMES}."
     )
 
-
-make_controller = create_controller

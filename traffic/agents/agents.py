@@ -352,8 +352,3 @@ def update_agents(agent_A, agent_B, actions, info=None):
         "B": agent_B.observe(actions, info),
     }
 
-
-# Convenient aliases for callers that prefer explicit names.
-Agent = IntelligentAgent
-SimultaneousAgentSystem = SimultaneousAgents
-AgentPair = SimultaneousAgents

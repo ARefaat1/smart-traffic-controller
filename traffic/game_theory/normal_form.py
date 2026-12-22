@@ -84,9 +84,6 @@ def validate_state(state):
         raise ValueError("B.NS must not exceed B_queue_capacity.")
 
 
-# Backwards-compatible private alias for callers that used the old name.
-_validate_state = validate_state
-
 
 def evaluate_profile(state, action_A, action_B):
     """Evaluate the deterministic one-step outcome for one action profile.

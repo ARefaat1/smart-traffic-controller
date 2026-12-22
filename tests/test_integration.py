@@ -55,7 +55,7 @@ EXPECTED_B = np.array([[8.0, 5.0], [4.0, 5.0]])
 
 
 # Integration tests exercise the real environment implementation.
-ReferenceEnvironment = TrafficEnvironment
+TrafficEnvironment = TrafficEnvironment
 
 
 def _state_total(state):
@@ -96,7 +96,7 @@ def _choose_learning(state):
 
 
 def _run_controller(scenario, controller, seed, steps):
-    env = ReferenceEnvironment(
+    env = TrafficEnvironment(
         INITIAL_STATE, arrival_rates=SCENARIOS[scenario], seed=seed
     )
     rng = np.random.default_rng(seed + 1000)
@@ -196,7 +196,7 @@ def test_no_red_action_anywhere():
         pure_nash([[1, 2], [3, 4]], [[1, 2], [3, 4]], actions=("NS", "RED"))
     with pytest.raises(ValueError):
         pure_nash(np.zeros((3, 3)), np.zeros((3, 3)))
-    env = ReferenceEnvironment(INITIAL_STATE)
+    env = TrafficEnvironment(INITIAL_STATE)
     with pytest.raises(ValueError):
         env.step({"A": "RED", "B": "NS"})
     with pytest.raises(ValueError):
@@ -204,7 +204,7 @@ def test_no_red_action_anywhere():
 
 
 def test_reference_environment_conservation_and_capacity_limits():
-    env = ReferenceEnvironment(
+    env = TrafficEnvironment(
         INITIAL_STATE, arrival_rates={"NS": 4.0, "EW": 1.0}, seed=7
     )
     rng = np.random.default_rng(123)
@@ -237,7 +237,7 @@ def test_reference_environment_spillback_backpressure_and_accounting():
         "road_capacity": 6,
         "B_queue_capacity": 6,
     }
-    env = ReferenceEnvironment(state)
+    env = TrafficEnvironment(state)
     next_state, arrivals, info = env.step({"A": "NS", "B": "EW"})
     assert info["blocked"] == 6
     assert info["transfers"] == 0
@@ -256,14 +256,14 @@ def test_reference_environment_spillback_backpressure_and_accounting():
         "road_capacity": 6,
         "B_queue_capacity": 6,
     }
-    env2 = ReferenceEnvironment(state2)
+    env2 = TrafficEnvironment(state2)
     next_state2, _, info2 = env2.step({"A": "NS", "B": "EW"})
     assert info2["received"] == 0
     assert info2["blocked"] == 6
     assert next_state2["road_occupancy"] == 6
 
     # B NS serves its queue, frees space and receives from the road; A transfers.
-    env3 = ReferenceEnvironment(state2)
+    env3 = TrafficEnvironment(state2)
     next_state3, _, info3 = env3.step({"A": "NS", "B": "NS"})
     assert info3["served_B_NS"] == 6
     assert info3["received"] == 6
@@ -277,7 +277,7 @@ def test_reference_environment_spillback_backpressure_and_accounting():
 def test_metrics_mutually_exclusive_accounting_and_coordination():
     # Shared example state with actions (NS, EW) and no arrivals:
     # B.EW serves 5 exits, A transfers 4, blocks 2; transfers are not exits.
-    env = ReferenceEnvironment(SHARED_STATE)
+    env = TrafficEnvironment(SHARED_STATE)
     next_state, _, info = env.step({"A": "NS", "B": "EW"})
     assert info["network_exits"] == 5
     assert info["transfers"] == 4
@@ -303,7 +303,7 @@ def test_metrics_mutually_exclusive_accounting_and_coordination():
         "road_capacity": 6,
         "B_queue_capacity": 6,
     }
-    env2 = ReferenceEnvironment(ns_state)
+    env2 = TrafficEnvironment(ns_state)
     next_state2, _, info2 = env2.step({"A": "NS", "B": "NS"})
     assert info2["transfers"] == 6
     assert info2["coordination_events"] == 1
@@ -318,7 +318,7 @@ def test_metrics_mutually_exclusive_accounting_and_coordination():
 
     # EW/EW never earns coordination even with road traffic present.
     ew_state = {**SHARED_STATE, "road_occupancy": 4}
-    env3 = ReferenceEnvironment(ew_state)
+    env3 = TrafficEnvironment(ew_state)
     _, _, info3 = env3.step({"A": "EW", "B": "EW"})
     assert info3["coordination_events"] == 0
     assert info3["coordination_reward"] == 0
@@ -329,7 +329,7 @@ def test_metrics_mutually_exclusive_accounting_and_coordination():
 
 def test_seeded_reproducibility_500_step_run():
     def run(seed):
-        env = ReferenceEnvironment(
+        env = TrafficEnvironment(
             INITIAL_STATE, arrival_rates=SCENARIOS["Heavy"], seed=seed
         )
         state = INITIAL_STATE
