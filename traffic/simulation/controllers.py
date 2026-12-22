@@ -33,7 +33,6 @@ from __future__ import annotations
 import numpy as np
 
 from traffic.agents.agents import SimultaneousAgents
-from traffic.game_theory.mixed_nash import mixed_nash
 from traffic.game_theory.normal_form import ACTIONS, build_payoffs
 from traffic.game_theory.pure_nash import pure_nash
 
@@ -151,19 +150,6 @@ class GameTheoryController:
             # max() keeps the first profile in row-major order on ties.
             best_profile = max(equilibria, key=joint_payoff)
             return {"A": best_profile[0], "B": best_profile[1]}
-
-        mixed_result = mixed_nash(
-            payoff_A, payoff_B, actions=ACTIONS, tol=self.tol
-        )
-        if mixed_result["interior"]:
-            # Both actions are best responses in the mixed equilibrium; use
-            # queue pressure as a deterministic tie-break for the simulation.
-            return {
-                "A": _queue_preference(state["A"]),
-                "B": _queue_preference(
-                    state["B"], extra_ns=state["road_occupancy"]
-                ),
-            }
 
         return {
             "A": _queue_preference(state["A"]),
