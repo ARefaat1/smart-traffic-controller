@@ -27,50 +27,12 @@ from __future__ import annotations
 import numpy as np
 
 from traffic.game_theory.normal_form import ACTIONS
-
-
-def _validate_actions(actions):
-    labels = tuple(actions)
-    if labels != ACTIONS:
-        raise ValueError(
-            "Only actions ('NS', 'EW') are supported; 'RED' and 3x3 games "
-            "are not allowed."
-        )
-    return labels
-
-
-def _validate_tol(tol):
-    if isinstance(tol, bool) or not isinstance(
-        tol, (int, float, np.integer, np.floating)
-    ):
-        raise ValueError("tol must be a non-negative number.")
-    value = float(tol)
-    if not np.isfinite(value) or value < 0:
-        raise ValueError("tol must be a non-negative finite number.")
-    return value
-
-
-def _validate_matrix(matrix, name="payoff"):
-    """Return *matrix* as a finite 2x2 float array."""
-    try:
-        array = np.asarray(matrix, dtype=float)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a numeric 2x2 array.") from exc
-
-    if array.shape != (2, 2):
-        raise ValueError(
-            f"{name} must be a 2x2 array over actions ('NS', 'EW'); "
-            "3x3 matrices are not supported."
-        )
-    if not np.all(np.isfinite(array)):
-        raise ValueError(f"{name} must contain only finite values.")
-    return array
-
-
-def _validate_player(player):
-    if player not in ("A", "B"):
-        raise ValueError("player must be 'A' or 'B'.")
-    return player
+from traffic.game_theory.validation import (
+    validate_actions as _validate_actions,
+    validate_matrix as _validate_matrix,
+    validate_player as _validate_player,
+    validate_tol as _validate_tol,
+)
 
 
 def _strictly_dominated_map(

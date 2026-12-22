@@ -38,12 +38,9 @@ from traffic.game_theory.dominance import (
 )
 from traffic.game_theory.normal_form import ACTIONS
 from traffic.game_theory.pure_nash import pure_nash
-
-
-def _validate_player(player):
-    if player not in ("A", "B"):
-        raise ValueError("player must be 'A' or 'B'.")
-    return player
+from traffic.game_theory.validation import (
+    validate_player as _validate_player,
+)
 
 
 def validate_probability(value, name="probability"):
