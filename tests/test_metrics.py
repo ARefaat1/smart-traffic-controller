@@ -223,8 +223,8 @@ def test_load_results_reads_new_schema_and_blank_waiting_time(tmp_path):
     rows[0]["avg_waiting_time"] = ""
     rows[1]["avg_waiting_time"] = "1.25"
     _write_csv(tmp_path / "baseline_results.csv", rows[:3])
-    _write_csv(tmp_path / "game_theory_results.csv", rows[3:4])
-    _write_csv(tmp_path / "learning_results.csv", rows[4:5])
+    _write_csv(tmp_path / "nash_equilibrium_results.csv", rows[3:4])
+    _write_csv(tmp_path / "beliefs_results.csv", rows[4:5])
 
     loaded = metrics.load_results(tmp_path, require_all=True)
 
@@ -263,8 +263,8 @@ def test_generate_charts_without_waiting_time_creates_placeholder(tmp_path):
     data_dir.mkdir()
     rows = _sample_rows()
     _write_csv(data_dir / "baseline_results.csv", rows[:3])
-    _write_csv(data_dir / "game_theory_results.csv", rows[3:5])
-    _write_csv(data_dir / "learning_results.csv", rows[5:])
+    _write_csv(data_dir / "nash_equilibrium_results.csv", rows[3:5])
+    _write_csv(data_dir / "beliefs_results.csv", rows[5:])
 
     outputs = metrics.generate_charts(data_dir, figures_dir)
 
@@ -287,8 +287,8 @@ def test_generate_charts_with_waiting_time(tmp_path):
     data_dir.mkdir()
     rows = _sample_rows(include_waiting=True)
     _write_csv(data_dir / "baseline_results.csv", rows[:3])
-    _write_csv(data_dir / "game_theory_results.csv", rows[3:5])
-    _write_csv(data_dir / "learning_results.csv", rows[5:])
+    _write_csv(data_dir / "nash_equilibrium_results.csv", rows[3:5])
+    _write_csv(data_dir / "beliefs_results.csv", rows[5:])
 
     outputs = metrics.generate_charts(data_dir, figures_dir)
 

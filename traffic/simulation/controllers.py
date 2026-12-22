@@ -18,11 +18,12 @@ FixedTimeController
 RandomController
     Samples uniformly from ``{"NS", "EW"}`` independently for A and B using
     a seeded NumPy RNG, so fixed seeds reproduce identical action sequences.
-GameTheoryController
+NashEquilibriumController
     Builds the state-dependent 2x2 payoff matrices and selects a pure Nash
     equilibrium (preferring the one with the highest joint payoff when there
-    are several), with a mixed/queue fallback when no pure equilibrium exists.
-LearningController
+    are several), with a queue-pressure fallback when no pure equilibrium
+    exists.
+BeliefsController
     Maintains independent beliefs about the neighbour's action over
     ``{"NS", "EW"}``, chooses a best response to those beliefs, and updates
     them after each observed step (exponential-moving-average smoothing).
@@ -38,7 +39,7 @@ from traffic.game_theory.pure_nash import pure_nash
 
 DEFAULT_SCHEDULE = ("NS", "EW")
 DEFAULT_PHASE_LENGTH = 5
-CONTROLLER_NAMES = ("fixed_time", "random", "game_theory", "learning")
+CONTROLLER_NAMES = ("fixed_time", "random", "nash_equilibrium", "beliefs")
 
 
 def _validate_action(action, name="action"):
@@ -122,7 +123,7 @@ def _queue_preference(queues, extra_ns=0):
     return "NS" if queues["NS"] + extra_ns >= queues["EW"] else "EW"
 
 
-class GameTheoryController:
+class NashEquilibriumController:
     """Select a state-dependent equilibrium of the 2x2 traffic game.
 
     Pure Nash equilibria are computed dynamically from ``build_payoffs(state)``.
@@ -159,15 +160,15 @@ class GameTheoryController:
         }
 
 
-LearningController = SimultaneousAgents
+BeliefsController = SimultaneousAgents
 
 
 def create_controller(name, seed=None):
     """Create a controller by name.
 
     Args:
-        name: One of ``"fixed_time"``, ``"random"``, ``"game_theory"`` or
-            ``"learning"``.
+        name: One of ``"fixed_time"``, ``"random"``, ``"nash_equilibrium"`` or
+            ``"beliefs"``.
         seed: Optional seed for randomized controllers.
 
     Returns:
@@ -178,10 +179,10 @@ def create_controller(name, seed=None):
         return FixedTimeController()
     if key == "random":
         return RandomController(seed=seed)
-    if key == "game_theory":
-        return GameTheoryController()
-    if key == "learning":
-        return LearningController(seed=seed)
+    if key == "nash_equilibrium":
+        return NashEquilibriumController()
+    if key == "beliefs":
+        return BeliefsController(seed=seed)
     raise ValueError(
         f"Unknown controller {name!r}; expected one of {CONTROLLER_NAMES}."
     )

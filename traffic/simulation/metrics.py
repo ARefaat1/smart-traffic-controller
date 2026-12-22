@@ -43,7 +43,7 @@ Environment step info contract (returned by ``env.step(actions)`` as
     exit counts if ``network_exits`` is omitted.
 
 Input CSV files (written by experiments.py into results/data/):
-    baseline_results.csv, game_theory_results.csv, learning_results.csv
+    baseline_results.csv, nash_equilibrium_results.csv, beliefs_results.csv
 Each row is one run with required columns:
     scenario, controller, seed, total_network_exits, avg_queue_length,
     total_transfers, total_blocked, spillback_events, coordination_events
@@ -75,8 +75,8 @@ from traffic.game_theory.normal_form import COORDINATION_BONUS
 
 RESULT_FILES = (
     "baseline_results.csv",
-    "game_theory_results.csv",
-    "learning_results.csv",
+    "nash_equilibrium_results.csv",
+    "beliefs_results.csv",
 )
 
 REQUIRED_COLUMNS = (

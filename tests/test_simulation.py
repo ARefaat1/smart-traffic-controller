@@ -28,8 +28,8 @@ from traffic.simulation import experiments, metrics
 from traffic.simulation.controllers import (
     CONTROLLER_NAMES,
     FixedTimeController,
-    GameTheoryController,
-    LearningController,
+    NashEquilibriumController,
+    BeliefsController,
     RandomController,
     create_controller,
 )
@@ -349,8 +349,8 @@ def test_random_controller_samples_uniformly_over_two_actions():
         assert 1800 <= counts["EW"] <= 2200
 
 
-def test_game_theory_controller_returns_two_actions_and_state_dependent_choice():
-    controller = GameTheoryController()
+def test_nash_equilibrium_controller_returns_two_actions_and_state_dependent_choice():
+    controller = NashEquilibriumController()
 
     assert controller.choose(SHARED_STATE) == {"A": "NS", "B": "NS"}
     assert controller.choose(DOMINANCE_STATE) == {"A": "EW", "B": "EW"}
@@ -369,7 +369,7 @@ def test_game_theory_controller_returns_two_actions_and_state_dependent_choice()
 
 
 def test_learning_controller_returns_two_actions_and_updates_beliefs():
-    controller = LearningController(alpha=0.25, initial_prob_ns=0.5)
+    controller = BeliefsController(alpha=0.25, initial_prob_ns=0.5)
     state = SHARED_STATE
 
     actions = controller.choose(state)
@@ -406,15 +406,15 @@ def test_learning_controller_returns_two_actions_and_updates_beliefs():
 
 def test_learning_controller_validation():
     with pytest.raises(ValueError):
-        LearningController(alpha=0.0)
+        BeliefsController(alpha=0.0)
     with pytest.raises(ValueError):
-        LearningController(alpha=1.5)
+        BeliefsController(alpha=1.5)
     with pytest.raises(ValueError):
-        LearningController(initial_prob_ns=-0.1)
+        BeliefsController(initial_prob_ns=-0.1)
     with pytest.raises(ValueError):
-        LearningController(initial_prob_ns=1.1)
+        BeliefsController(initial_prob_ns=1.1)
 
-    controller = LearningController()
+    controller = BeliefsController()
     with pytest.raises(ValueError):
         controller.observe({"A": "RED", "B": "NS"})
     with pytest.raises(ValueError):
@@ -426,13 +426,13 @@ def test_learning_controller_validation():
 def test_create_controller_factory():
     assert isinstance(create_controller("fixed_time"), FixedTimeController)
     assert isinstance(create_controller("random", seed=1), RandomController)
-    assert isinstance(create_controller("game_theory"), GameTheoryController)
-    assert isinstance(create_controller("learning", seed=1), LearningController)
+    assert isinstance(create_controller("nash_equilibrium"), NashEquilibriumController)
+    assert isinstance(create_controller("beliefs", seed=1), BeliefsController)
     assert set(CONTROLLER_NAMES) == {
         "fixed_time",
         "random",
-        "game_theory",
-        "learning",
+        "nash_equilibrium",
+        "beliefs",
     }
     with pytest.raises(ValueError):
         create_controller("unknown")
@@ -621,13 +621,13 @@ def test_run_experiments_saves_three_csv_files_with_required_columns(tmp_path):
 
     expected_controllers = {
         "baseline_results.csv": {"fixed_time", "random"},
-        "game_theory_results.csv": {"game_theory"},
-        "learning_results.csv": {"learning"},
+        "nash_equilibrium_results.csv": {"nash_equilibrium"},
+        "beliefs_results.csv": {"beliefs"},
     }
     expected_counts = {
         "baseline_results.csv": 2 * 3 * 2,
-        "game_theory_results.csv": 1 * 3 * 2,
-        "learning_results.csv": 1 * 3 * 2,
+        "nash_equilibrium_results.csv": 1 * 3 * 2,
+        "beliefs_results.csv": 1 * 3 * 2,
     }
 
     for filename, controllers in expected_controllers.items():
@@ -682,8 +682,8 @@ def test_run_experiments_default_20_seeds_row_counts(tmp_path):
     }
     assert counts == {
         "baseline_results.csv": 2 * 3 * 20,
-        "game_theory_results.csv": 1 * 3 * 20,
-        "learning_results.csv": 1 * 3 * 20,
+        "nash_equilibrium_results.csv": 1 * 3 * 20,
+        "beliefs_results.csv": 1 * 3 * 20,
     }
     seeds = {
         row["seed"]

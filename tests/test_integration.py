@@ -76,7 +76,7 @@ def _choose_random(rng):
     }
 
 
-def _choose_game_theory(state):
+def _choose_nash_equilibrium(state):
     payoff_A, payoff_B = build_payoffs(state)
     equilibria = pure_nash(payoff_A, payoff_B)
     if equilibria:
@@ -108,9 +108,9 @@ def _run_controller(scenario, controller, seed, steps):
             actions = _choose_fixed_time(step_index)
         elif controller == "random":
             actions = _choose_random(rng)
-        elif controller == "game_theory":
-            actions = _choose_game_theory(state)
-        elif controller == "learning":
+        elif controller == "nash_equilibrium":
+            actions = _choose_nash_equilibrium(state)
+        elif controller == "beliefs":
             actions = _choose_learning(state)
         else:
             raise ValueError(controller)
@@ -144,8 +144,8 @@ def _make_fake_runner(calls):
     controllers = {
         "fixed_time": "baseline_results.csv",
         "random": "baseline_results.csv",
-        "game_theory": "game_theory_results.csv",
-        "learning": "learning_results.csv",
+        "nash_equilibrium": "nash_equilibrium_results.csv",
+        "beliefs": "beliefs_results.csv",
     }
 
     def fake_run_experiments(steps, seeds, output_dir):
@@ -338,7 +338,7 @@ def test_seeded_reproducibility_500_step_run():
             actions = (
                 _choose_fixed_time(step_index)
                 if step_index % 2 == 0
-                else _choose_game_theory(state)
+                else _choose_nash_equilibrium(state)
             )
             state, arrivals, info = env.step(actions)
             trace.append((state["A"]["NS"], state["A"]["EW"], state["B"]["NS"],
@@ -371,12 +371,12 @@ def test_run_pipeline_produces_all_data_and_charts_with_mocked_experiments(
 
     assert calls == [{"steps": 10, "seeds": 2, "output_dir": str(data_dir)}]
     assert result["output_dir"] == tmp_path / "results"
-    assert result["game_theory"]["pure_nash"] == [("NS", "NS"), ("EW", "EW")]
+    assert result["nash_equilibrium"]["pure_nash"] == [("NS", "NS"), ("EW", "EW")]
 
     expected_rows = {
         "baseline_results.csv": 2 * 3 * 2,
-        "game_theory_results.csv": 1 * 3 * 2,
-        "learning_results.csv": 1 * 3 * 2,
+        "nash_equilibrium_results.csv": 1 * 3 * 2,
+        "beliefs_results.csv": 1 * 3 * 2,
     }
     all_controllers = set()
     all_scenarios = set()
@@ -397,7 +397,7 @@ def test_run_pipeline_produces_all_data_and_charts_with_mocked_experiments(
             assert float(row["coordination_reward"]) == pytest.approx(
                 4.0 * float(row["coordination_events"])
             )
-    assert {"fixed_time", "random", "game_theory", "learning"}.issubset(
+    assert {"fixed_time", "random", "nash_equilibrium", "beliefs"}.issubset(
         all_controllers
     )
     assert set(SCENARIOS).issubset(all_scenarios)

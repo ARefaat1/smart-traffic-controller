@@ -7,8 +7,8 @@ controllers on the three traffic scenarios (Light, Heavy, Uneven) with fixed
 seeds (default: 20 seeds, 500 steps) and saves:
 
     baseline_results.csv        (fixed_time, random)
-    game_theory_results.csv     (game_theory)
-    learning_results.csv        (learning)
+    nash_equilibrium_results.csv (nash_equilibrium)
+    beliefs_results.csv          (beliefs)
 
 Runs use the implemented :class:`traffic.environment.environment.TrafficEnvironment`
 by default. An optional ``environment_factory`` remains available for tests or
@@ -59,8 +59,8 @@ INITIAL_STATE = {
 CONTROLLER_FILES = {
     "fixed_time": "baseline_results.csv",
     "random": "baseline_results.csv",
-    "game_theory": "game_theory_results.csv",
-    "learning": "learning_results.csv",
+    "nash_equilibrium": "nash_equilibrium_results.csv",
+    "beliefs": "beliefs_results.csv",
 }
 
 CSV_COLUMNS = (

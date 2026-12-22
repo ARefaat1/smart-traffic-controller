@@ -52,3 +52,4 @@ def validate_player(player):
     if player not in ("A", "B"):
         raise ValueError("player must be 'A' or 'B'.")
     return player
+
