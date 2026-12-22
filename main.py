@@ -15,7 +15,7 @@ Agreed interfaces used by this pipeline (see README.md and issues #1-#5):
       returns the pure Nash equilibria.
     * ``traffic.simulation.experiments.run_experiments(steps=..., seeds=...,
       output_dir=...)`` writes ``baseline_results.csv``,
-      ``game_theory_results.csv`` and ``learning_results.csv`` into
+      ``nash_equilibrium_results.csv`` and ``beliefs_results.csv`` into
       ``output_dir`` with the updated two-action metric columns.
     * ``traffic.simulation.metrics.generate_charts(data_dir, figures_dir)``
       writes the four result charts.
@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 from traffic.game_theory.normal_form import ACTIONS, build_payoffs
+from traffic.game_theory.plots import GAME_THEORY_CHART_FILES, generate_game_theory_plots
 from traffic.game_theory.pure_nash import pure_nash
 from traffic.simulation import metrics
 
@@ -118,15 +119,16 @@ def run_pipeline(steps=500, seeds=20, output_dir=None):
     rows = metrics.load_results(data_dir, require_all=True)
     summary = metrics.summarize_results(rows)
     charts = metrics.generate_charts(data_dir, figures_dir)
+    gt_charts = generate_game_theory_plots(figures_dir)
 
     missing_charts = [
         name
-        for name in metrics.CHART_FILES
+        for name in (*metrics.CHART_FILES, *GAME_THEORY_CHART_FILES)
         if not (figures_dir / name).is_file()
     ]
     if missing_charts:
         raise FileNotFoundError(
-            "metrics.generate_charts did not create required chart(s): "
+            "Plot generation did not create required chart(s): "
             + ", ".join(missing_charts)
         )
 
@@ -137,16 +139,18 @@ def run_pipeline(steps=500, seeds=20, output_dir=None):
     print(metrics.format_summary_table(summary))
     print(f"Results CSV files written to {data_dir}")
     print(f"Charts written to {figures_dir}")
-    for name in metrics.CHART_FILES:
+    for name in (*metrics.CHART_FILES, *GAME_THEORY_CHART_FILES):
         print(f"  - {figures_dir / name}")
 
+    all_charts = {name: figures_dir / name for name in metrics.CHART_FILES}
+    all_charts.update(gt_charts)
     return {
         "output_dir": base_dir,
         "data_dir": data_dir,
         "figures_dir": figures_dir,
         "data_files": data_files,
-        "charts": {name: figures_dir / name for name in metrics.CHART_FILES},
-        "game_theory": {
+        "charts": all_charts,
+        "nash_equilibrium": {
             "payoff_A": payoff_A,
             "payoff_B": payoff_B,
             "pure_nash": equilibria,
