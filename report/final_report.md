@@ -1525,8 +1525,7 @@ The implementation is split across the following modules:
   scenarios, generator sample validation and seeded 500-step reproducibility.
 
 `traffic/simulation/experiments.py` and `main.py` use `TrafficEnvironment`
-and `PoissonArrivalGenerator` by default; `ReferenceEnvironment` remains only
-as a deprecated compatibility wrapper around `TrafficEnvironment`.
+and `PoissonArrivalGenerator` by default.
 `tests/test_integration.py` exercises the real environment, and
 `tests/test_simulation.py` checks that the experiment runner defaults to it
 and that a direct real-environment run matches the runner's metrics.

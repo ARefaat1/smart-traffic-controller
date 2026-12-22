@@ -181,8 +181,7 @@ equilibria, then calls the experiment runner to write the three result CSV
 files with fixed seeds, validates and aggregates them, and generates all four
 charts. The experiment runner uses the implemented `TrafficEnvironment` by
 default and still accepts an optional `environment_factory` for tests or
-dependency injection; `ReferenceEnvironment` remains only as a deprecated
-compatibility wrapper around the same class.
+dependency injection.
 
 ### Implementation status
 

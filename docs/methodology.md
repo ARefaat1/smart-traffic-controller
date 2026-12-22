@@ -501,9 +501,7 @@ step.
 `run_single_run` and `run_experiments` use
 :class:`traffic.environment.environment.TrafficEnvironment` by default and
 accept an optional `environment_factory` for tests or dependency injection
-without changing the runner or CSV schema. `ReferenceEnvironment` remains only
-as a deprecated compatibility wrapper around `TrafficEnvironment` for older
-callers; there is no second environment implementation.
+without changing the runner or CSV schema.
 
 Each run records per-step total intersection queue length and the environment
 `info` dict, then aggregates via
@@ -647,8 +645,7 @@ wraps independent A and B agents, exposing `choose(state) -> {"A": ...,
 `numpy.random.SeedSequence`, so randomized decisions are reproducible.
 Module helpers `choose_simultaneously(agent_A, agent_B, state)` and
 `update_agents(agent_A, agent_B, actions, info=None)` perform the same
-simultaneous choice/update with intersection validation. Aliases include
-`Agent`, `SimultaneousAgentSystem` and `AgentPair`.
+simultaneous choice/update with intersection validation.
 
 `tests/test_agents.py` covers the shared-example tree and `(NS, NS)` outcome,
 state-dependent and arbitrary matrices, B-first backward induction, ties,
