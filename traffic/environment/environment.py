@@ -16,8 +16,7 @@ from traffic.environment.traffic_generator import (
 )
 from traffic.game_theory.normal_form import (
     ACTIONS,
-    COORDINATION_BONUS,
-    GREEN_CAPACITY,
+    evaluate_profile,
     validate_state,
 )
 
@@ -138,37 +137,22 @@ class TrafficEnvironment:
         overflow = arrivals["B"]["NS"] - accepted_b_ns
         state["B"]["NS"] += accepted_b_ns
 
-        # 3-4. B serves locally, then receives from the road if playing NS.
-        served_B_NS = served_B_EW = received = 0
-        if action_B == "NS":
-            served_B_NS = min(state["B"]["NS"], GREEN_CAPACITY)
-            state["B"]["NS"] -= served_B_NS
-            free_b_ns = max(
-                0, state["B_queue_capacity"] - state["B"]["NS"]
-            )
-            received = min(
-                state["road_occupancy"], GREEN_CAPACITY, free_b_ns
-            )
-            state["road_occupancy"] -= received
-            state["B"]["NS"] += received
-        else:
-            served_B_EW = min(state["B"]["EW"], GREEN_CAPACITY)
-            state["B"]["EW"] -= served_B_EW
+        # 3-5. Evaluate B service/receiving, A action and coordination.
+        outcome = evaluate_profile(state, action_A, action_B)
+        served_A_EW = outcome["served_A_EW"]
+        served_B_NS = outcome["served_B_NS"]
+        served_B_EW = outcome["served_B_EW"]
+        transferred = outcome["transferred_A"]
+        received = outcome["received_B"]
+        blocked = outcome["blocked_A"]
+        coordination_reward = outcome["coordination"]
+        coordination = int(coordination_reward > 0)
 
-        # 5. A acts using the road occupancy left after B's receipt.
-        served_A_EW = transferred = blocked = 0
-        if action_A == "NS":
-            requested = min(state["A"]["NS"], GREEN_CAPACITY)
-            free_road = max(
-                0, state["road_capacity"] - state["road_occupancy"]
-            )
-            transferred = min(requested, free_road)
-            state["A"]["NS"] -= transferred
-            state["road_occupancy"] += transferred
-            blocked = requested - transferred
-        else:
-            served_A_EW = min(state["A"]["EW"], GREEN_CAPACITY)
-            state["A"]["EW"] -= served_A_EW
+        state["A"]["NS"] -= transferred
+        state["A"]["EW"] -= served_A_EW
+        state["B"]["NS"] = state["B"]["NS"] - served_B_NS + received
+        state["B"]["EW"] -= served_B_EW
+        state["road_occupancy"] = outcome["road_occupancy_after"]
 
         # 6. Validate the updated state.
         validate_state(state)
@@ -181,11 +165,6 @@ class TrafficEnvironment:
             + arrivals["B"]["EW"]
         )
         network_exits = served_A_EW + served_B_NS + served_B_EW
-        coordination = int(
-            action_A == "NS"
-            and action_B == "NS"
-            and (transferred > 0 or received > 0)
-        )
         info = {
             "actions": actions,
             "arrivals": arrivals,
@@ -204,7 +183,7 @@ class TrafficEnvironment:
             "spillback_events": int(blocked > 0),
             "network_exits": network_exits,
             "coordination_events": coordination,
-            "coordination_reward": coordination * COORDINATION_BONUS,
+            "coordination_reward": coordination_reward,
             "overflow": overflow,
             "unaccepted": overflow,
             "road_occupancy": state["road_occupancy"],
