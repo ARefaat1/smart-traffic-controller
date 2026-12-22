@@ -1,7 +1,8 @@
 # Report Sections — Seif (Member 3, Technical Lead)
 
 Draft sections for the final report: **System Design**, **Pure Nash
-Equilibrium**, and **Performance Analysis**.
+Equilibrium**, and **Performance Analysis**, updated for the two-action design
+(issue #3).
 
 > Simulation-result tables are marked `[pending]` until the teammate modules
 > (environment, controllers, experiment runner, agents) are merged. Run
@@ -12,49 +13,47 @@ Equilibrium**, and **Performance Analysis**.
 ### 1.1 Overview
 
 The project models a smart traffic control system with two neighbouring
-intersections, **A** (upstream) and **B** (downstream), each controlled by an
-intelligent agent. At every discrete time step, each agent observes the current
-queue state, chooses a signal phase, and receives a payoff based on the cars
-cleared and on coordination with its neighbour. The system is implemented as a
-Python multi-agent simulation with modular components for the environment,
-game-theoretic analysis, agents, controllers, experiments and metrics.
+intersections, **A (upstream)** and **B (downstream)**, each controlled by an
+independent intelligent agent. At every discrete time step, both agents observe
+the current state and choose their signal **simultaneously** from two actions:
+`"NS"` (North-South green, East-West red) and `"EW"` (East-West green,
+North-South red). There is no `"RED"` action. Each agent receives a payoff based
+on local service, successful NS progression along the A→B connection,
+coordination and spillback.
 
-The design separates concerns so that each team member owns an independent
-module while sharing fixed interfaces:
+The system is a Python multi-agent simulation with modular components for the
+environment, game-theoretic analysis, agents, controllers, experiments and
+metrics:
 
 | Layer | Module(s) | Responsibility |
 |-------|-----------|----------------|
-| Environment | `traffic/environment/environment.py`, `traffic_generator.py` | Queue dynamics and seeded Poisson arrivals |
-| Game theory | `traffic/game_theory/*.py` | Normal form, dominance, IESDS, best response, pure and mixed Nash, sequential play |
+| Environment | `traffic/environment/environment.py`, `traffic_generator.py` | Queue/road dynamics, spillback/backpressure and seeded Poisson arrivals |
+| Game theory | `traffic/game_theory/*.py` | Normal form (2×2), dominance, IESDS, best response, pure and mixed Nash, sequential play |
 | Agents | `traffic/agents/*.py` | Belief updates, learning agent and extensive-form reasoning |
-| Simulation | `traffic/simulation/controllers.py`, `experiments.py`, `metrics.py` | Baseline and game-theoretic controllers, experiment runner, metrics and charts |
+| Simulation | `traffic/simulation/controllers.py`, `experiments.py`, `metrics.py` | Fixed-time/random baselines, game-theoretic/learning controllers, experiment runner, metrics and charts |
 | Entry point | `main.py` | One-command orchestration of analysis, experiments, metrics and charts |
 
-### 1.2 State, actions and queue dynamics
+### 1.2 State, actions and physical model
 
-A **state** is the current queue lengths at both intersections:
+The agreed state contract is:
 
-```text
-{"A": {"NS": 6, "EW": 4}, "B": {"NS": 3, "EW": 5}}
+```python
+state = {
+    "A": {"NS": int, "EW": int},
+    "B": {"NS": int, "EW": int},
+    "road_occupancy": int,     # vehicles currently on the A->B connecting road
+    "road_capacity": int,      # maximum occupancy of the connecting road
+    "B_queue_capacity": int,   # maximum occupancy of B's NS receiving queue
+}
 ```
 
-Each agent has three actions: **NS green** (`"NS"`), **EW green** (`"EW"`),
-and **All red** (`"RED"`).
+All queues and capacities are non-negative integers, `road_occupancy <=
+road_capacity`, and `B.NS <= B_queue_capacity`.
 
-Each of the four queues (NS and EW at A and B) is updated once per time step:
-
-```text
-Q_{t+1} = max(0, Q_t + A_t - C_t)
-```
-
-where `Q_t` is the current queue, `A_t` is the number of newly arriving cars
-(Poisson), and `C_t` is the clearing capacity: `6` cars for the green
-direction and `0` for a red direction. The number of cars actually cleared is
-`min(Q_t + A_t, C_t)`, preventing an almost empty queue from being
-over-counted. For example, `Q = 10`, `A = 3`, `C = 6` gives
-`max(0, 10 + 3 - 6) = 7`.
-
-Arrivals are generated for three scenarios:
+The physical model includes the four intersection queues `A.NS`, `A.EW`,
+`B.NS`, `B.EW`, a limited-capacity connecting road A→B along NS, and separate
+B NS receiving-queue capacity. External arrivals are Poisson with scenario
+means applied by direction at both intersections:
 
 | Scenario | NS mean arrivals | EW mean arrivals |
 |----------|------------------|------------------|
@@ -62,60 +61,96 @@ Arrivals are generated for three scenarios:
 | Heavy    | 2.5 | 2.5 |
 | Uneven   | 4.0 | 1.0 |
 
-The traffic generator is seeded so that the same seed reproduces the same run.
+Each step follows a fixed traffic-bookkeeping order (not sequential
+decision-making):
+
+1. Generate external arrivals.
+2. Add arrivals to queues, respecting `B_queue_capacity` and recording overflow
+   as unaccepted rather than silently dropping vehicles.
+3. Process B's service: if B chooses NS, serve `min(B.NS, 6)` and then receive
+   up to `min(road_occupancy, 6, free space in B.NS)` from the road; if B
+   chooses EW, serve `min(B.EW, 6)` and receive nothing.
+4. Apply A's action: if A chooses NS, request `min(A.NS, 6)` and transfer up to
+   available road space; blocked requested vehicles remain in `A.NS`
+   (spillback). If A chooses EW, serve `min(A.EW, 6)` and transfer no NS
+   vehicles.
+5. Update queues and `road_occupancy`, enforcing non-negativity and capacity
+   limits. Vehicle conservation holds:
+   `initial queues + road occupancy + arrivals = next queues + road occupancy +
+   network exits + unaccepted overflow`.
+
+Coordination is rewarded only for actual successful NS progression along the
+A→B connection (`transferred > 0` or `received > 0` when both choose NS).
+EW/EW never receives coordination.
 
 ### 1.3 Payoff structure
 
-Each agent's payoff is the number of cars it can clear from its current queue,
-`min(Q_t, 6)`, plus a coordination bonus of `4` if both agents choose the same
-green direction (a "green wave"). Agents choose before seeing new arrivals.
-All red always pays `-2`, so it is strictly dominated for both agents. The
-resulting normal-form game is a 3×3 payoff matrix for each state; the shared
-example matrix is analysed in Section 2.
+Constants: `GREEN_CAPACITY = 6`, `COORDINATION_BONUS = 4`,
+`SPILLBACK_PENALTY = 2`. For each simultaneous action profile `(a_A, a_B)`:
+
+- `served_B_NS`, `served_B_EW`, `received_B`, `served_A_EW`, `transferred_A`
+  and `blocked_A` are computed deterministically from the current state as
+  above.
+- `coordination = 4` if `a_A == a_B == "NS"` and actual NS progression occurs,
+  else `0`.
+- `payoff_A = served_A_EW + transferred_A + coordination - 2 * blocked_A`
+- `payoff_B = served_B_NS + served_B_EW + received_B + coordination`
+
+This distinguishes vehicles served locally, transferred A→road, received
+road→B, exiting the network, and blocked by capacity, without double-counting
+transfers or receipts as exits. `build_payoffs(state)` returns two 2×2 NumPy
+arrays over actions `("NS", "EW")`.
 
 ### 1.4 Agreed interfaces
 
-- `build_payoffs(state)` returns two 3×3 NumPy arrays, one for A and one for B,
-  with rows corresponding to A's action and columns to B's action in
-  `("NS", "EW", "RED")` order.
-- `pure_nash(payoff_A, payoff_B, actions=ACTIONS, tol=1e-9)` returns all pure
-  Nash equilibria as `(action_A, action_B)` tuples.
-- `controller.choose(state)` returns one action for each intersection.
-- `env.step(actions)` applies the queue update and returns the new state,
-  arrivals, and cars cleared.
+- `build_payoffs(state)` → `(payoff_A, payoff_B)`, two 2×2 arrays.
+- `evaluate_profile(state, action_A, action_B)` → deterministic one-step
+  outcome dict (event counts and payoffs) for one action profile.
+- `pure_nash(payoff_A, payoff_B, actions=("NS", "EW"), tol=1e-9)` → all pure
+  Nash equilibria as `(action_A, action_B)` tuples; rejects `"RED"`/3×3 input.
+- `controller.choose(state)` → `{"A": "NS"|"EW", "B": "NS"|"EW"}`.
+- `env.step(actions)` → `(next_state, arrivals, info)` where `info` contains
+  `network_exits`, `transfers`, `received`, `blocked`, `spillback_events`,
+  `coordination_events`, `coordination_reward`, and `overflow`.
 - `experiments.run_experiments(steps=..., seeds=..., output_dir=...)` writes
   `baseline_results.csv`, `game_theory_results.csv`, and
   `learning_results.csv`.
-- `metrics.generate_charts(data_dir, figures_dir)` produces the four result
-  charts.
+- `metrics.compute_run_metrics(total_queues, step_infos, waiting_times=None)`
+  and `metrics.generate_charts(data_dir, figures_dir)`.
 
-The results CSV schema is:
+Required results CSV columns:
 
 ```text
-scenario, controller, seed, avg_waiting_time, avg_queue_length, total_cars_cleared
+scenario, controller, seed, total_network_exits, avg_queue_length,
+total_transfers, total_blocked, spillback_events, coordination_events
 ```
+
+Optional columns include `avg_waiting_time` (blank when not tracked),
+`coordination_reward`, `total_received`, `total_overflow`, `steps`.
 
 ### 1.5 Experiment design and reproducibility
 
 Experiments compare fixed-time and random baselines against game-theoretic and
 learning controllers across the Light, Heavy, and Uneven scenarios, using 20
-seeds and 500 steps per run by default. `main.py` runs the shared-example game
-theory analysis, invokes the experiment runner, validates the CSV files,
-aggregates results across seeds, and generates four figures:
+fixed seeds and 500 steps per run by default. `main.py` runs the updated
+shared-example analysis, invokes the experiment runner, validates the three CSV
+files, prints an aggregated summary table, and generates four figures:
 `average_waiting_time.png`, `queue_length.png`, `throughput.png`, and
 `performance_comparison.png`.
 
 The repository follows a Git flow workflow: feature branches are created from
-`develop` and integrated through pull requests, while `main` is kept stable
-for releases. Automated tests cover the normal form, pure Nash equilibrium,
-metrics/charts, and the end-to-end entry point.
+`develop` and integrated through pull requests, while `main` is kept stable for
+releases. Automated tests cover the 2×2 normal form, pure Nash equilibrium,
+metrics/charts, and end-to-end integration (including conservation, capacity,
+spillback, coordination and seeded reproducibility with a reference test
+harness while teammate modules are pending).
 
 ## 2. Pure Nash Equilibrium
 
 ### 2.1 Definition
 
-For a two-player normal-form game with action sets `S_A` and `S_B` and payoff
-functions `u_A`, `u_B`, a pure strategy profile `(a*, b*)` is a **pure Nash
+For a two-player normal-form game with action sets `S_A = S_B = {"NS", "EW"}`
+and payoff functions `u_A`, `u_B`, a pure profile `(a*, b*)` is a **pure Nash
 equilibrium** if neither player can obtain a strictly higher payoff by
 unilaterally changing strategy:
 
@@ -124,89 +159,136 @@ u_A(a*, b*) >= u_A(a, b*)   for all a in S_A
 u_B(a*, b*) >= u_B(a*, b)   for all b in S_B
 ```
 
-Equivalently, `a*` is a best response to `b*` and `b*` is a best response to
-`a*`.
+Both agents choose simultaneously; the pure Nash equilibrium is the stable
+strategy combination for this simultaneous normal-form game.
 
 ### 2.2 Computation
 
-`traffic/game_theory/pure_nash.py` checks every action profile `(i, j)` in the
-payoff matrices. For each profile it computes:
+`traffic/game_theory/pure_nash.py` checks all four action profiles of the two
+2×2 payoff matrices. For each profile `(i, j)` it computes:
 
 - A's best payoff against B's current action: `max_k payoff_A[k, j]`.
 - B's best payoff against A's current action: `max_l payoff_B[i, l]`.
 
 The profile is a pure Nash equilibrium if `payoff_A[i, j]` is within tolerance
 `1e-9` of A's best payoff and `payoff_B[i, j]` is within tolerance of B's best
-payoff. With `n` actions the naive check is `O(n^3)` (for `n = 3`, 27 simple
-comparisons). The function validates matrix shapes, finiteness, unique action
-labels and non-negative tolerance, supports arbitrary action labels, and
-returns an empty list when no pure equilibrium exists. A helper
-`is_pure_nash(...)` checks a single profile, and `find_pure_nash` is provided
-as an alias.
+payoff. The function validates that the matrices are finite 2×2 arrays and that
+actions are exactly `("NS", "EW")` — `"RED"` and 3×3 matrices are rejected. It
+returns all pure equilibria (empty list if none exist), supports checking a
+single profile with `is_pure_nash(...)`, and computes dynamically for each state
+rather than hard-coding the shared example.
 
-### 2.3 Shared example
+### 2.3 Shared example (updated two-action design)
 
-For the state `{"A": {"NS": 6, "EW": 4}, "B": {"NS": 3, "EW": 5}}`, the payoff
-matrices are:
+State:
 
-| A \ B    | NS       | EW      | All red  |
-|----------|----------|---------|----------|
-| NS       | 10, 7    | 6, 5    | 6, −2    |
-| EW       | 4, 3     | 8, 9    | 4, −2    |
-| All red  | −2, 3    | −2, 5   | −2, −2   |
+```python
+shared_state = {
+    "A": {"NS": 6, "EW": 4},
+    "B": {"NS": 2, "EW": 5},
+    "road_occupancy": 2,
+    "road_capacity": 6,
+    "B_queue_capacity": 6,
+}
+```
 
-Checking the candidate profiles:
+**A's payoffs**
+
+| A \ B | NS | EW |
+|-------|----|----|
+| NS    | 10 | 0  |
+| EW    | 4  | 4  |
+
+**B's payoffs**
+
+| A \ B | NS | EW |
+|-------|----|----|
+| NS    | 8  | 5  |
+| EW    | 4  | 5  |
+
+Combined `(A, B)`:
+
+| A \ B | NS      | EW     |
+|-------|---------|--------|
+| NS    | (10, 8) | (0, 5) |
+| EW    | (4, 4)  | (4, 5) |
+
+Profile verification:
 
 | Profile | A payoff | A best deviation | B payoff | B best deviation | Pure Nash? |
 |---------|----------|------------------|----------|------------------|------------|
-| (NS, NS) | 10 | EW → 4, RED → −2 | 7 | EW → 5, RED → −2 | Yes |
-| (EW, EW) | 8 | NS → 6, RED → −2 | 9 | NS → 7, RED → −2 | Yes |
-| (NS, EW) | 6 | EW → 8 | 5 | EW → 9 | No (A deviates) |
-| (EW, NS) | 4 | NS → 10 | 3 | EW → 9 | No (B deviates) |
+| (NS, NS) | 10 | EW → 4 | 8 | EW → 5 | Yes |
+| (NS, EW) | 0 | EW → 4 | 5 | NS → 8 | No (A deviates) |
+| (EW, NS) | 4 | NS → 10 | 4 | EW → 5 | No (both deviate) |
+| (EW, EW) | 4 | NS → 0 | 5 | NS → 4 | Yes |
 
-Profiles involving All red are not equilibria because All red is strictly
-dominated (payoff −2 against every opponent action). Therefore the pure Nash
-equilibria are **(NS, NS)** and **(EW, EW)**, matching the project plan.
+Key payoff checks:
+
+- `(NS, NS)`: B serves 2 NS and receives 2 from the road; A transfers 6 to the
+  road; actual NS progression gives coordination bonus 4, so A earns
+  `6 + 4 = 10` and B earns `2 + 2 + 4 = 8`.
+- `(NS, EW)`: B EW serves 5 and receives 0; the road still holds 2, leaving
+  room for only 4 transfers; A blocks 2 vehicles (spillback cost `2 × 2 = 4`),
+  so A earns `4 - 4 = 0` and B earns 5.
+- `(EW, EW)`: no NS progression and no coordination bonus, so A earns 4 and B
+  earns 5.
+
+Therefore the pure Nash equilibria are **(NS, NS)** and **(EW, EW)**. On this
+shared example no action is strictly dominated; the mixed equilibrium has
+`P(A plays NS) = 0.25`, `P(B plays NS) = 0.4`; and sequential play with A first
+gives `(NS, NS)`.
 
 ### 2.4 State dependence
 
-The equilibrium depends on the current queue lengths and is recalculated for
-every state rather than hard-coded. For example:
+The equilibrium depends on the current state and is recalculated every time:
 
-- `{"A": {"NS": 0, "EW": 6}, "B": {"NS": 0, "EW": 6}}` has the unique pure
-  equilibrium `(EW, EW)`.
-- `{"A": {"NS": 6, "EW": 0}, "B": {"NS": 6, "EW": 0}}` has the unique pure
-  equilibrium `(NS, NS)`.
+- When only EW queues are non-empty, `(EW, EW)` is the unique pure equilibrium.
+- When only NS queues are non-empty, `(NS, NS)` is the unique pure equilibrium.
+- On the additional dominance test state from issue #2
+  (`A = {"NS": 0, "EW": 5}`, `B = {"NS": 2, "EW": 5}`, `road_occupancy = 0`,
+  `road_capacity = 4`, `B_queue_capacity = 4`), payoffs are
+  `A = [[0, 0], [5, 5]]`, `B = [[2, 5], [2, 5]]`, so A's NS is strictly
+  dominated by EW, B's NS is strictly dominated by EW, and IESDS leaves
+  `(EW, EW)`.
 
-This motivates using the equilibrium finder inside the game-theoretic
-controller at every time step rather than replaying the shared-example
-solution.
+This motivates computing equilibria dynamically inside the controller at each
+step instead of replaying the shared-example solution.
 
 ### 2.5 Implementation and verification
 
 The implementation is in `traffic/game_theory/pure_nash.py`, with the aligned
-3×3 normal-form builder in `traffic/game_theory/normal_form.py`. Unit tests in
-`tests/test_pure_nash.py` verify the shared-example matrices, dominance of All
-red, both pure equilibria, state-dependent equilibria, games without a pure
-equilibrium, custom action labels, tolerance handling and input validation.
+two-action payoff builder and profile evaluator in
+`traffic/game_theory/normal_form.py`. Tests in `tests/test_pure_nash.py` verify
+the shared-example matrices and profile outcomes, coordination only on actual
+NS progression (never EW/EW), spillback/backpressure cases, the dominance state
+matrices, both pure equilibria, state-dependent equilibria, a game with no pure
+equilibrium, tolerance handling, validation, and rejection of `"RED"`/3×3
+inputs.
 
 ## 3. Performance Analysis
 
 ### 3.1 Metrics
 
-For a run of `T` steps with total queue length `L_t` across all four queues at
-step `t` and total cars cleared `C_t` at step `t`:
-
-- **Average waiting time** = `sum_t L_t / sum_t C_t` — average vehicle-steps
-  waited per cleared car (lower is better).
-- **Average queue length** = `(1/T) * sum_t L_t` — mean total queue length
-  per step (lower is better).
-- **Cars cleared (throughput)** = `sum_t C_t` — total cars cleared over the
-  run (higher is better).
-- **Composite performance score** — within each scenario, min-max normalize
-  waiting time (reversed), queue length (reversed), and cars cleared, then
-  average and scale to 0–100 (higher is better). This is a summary aid; the
-  individual metrics remain primary.
+- **Total network exits (throughput):** vehicles that actually leave the
+  network — A.EW service, B.EW service and B.NS service. Transfers A→road and
+  receipts road→B are excluded.
+- **Average queue length:** mean total queue length per step across the four
+  intersection queues; road occupancy is separate.
+- **Average waiting time:** average individual vehicle waiting time when
+  tracked. If not tracked, it is reported as unavailable (blank/`n/a`,
+  placeholder chart) rather than fabricated.
+- **Successful A→B transfers:** vehicles moved from `A.NS` onto the connecting
+  road.
+- **Blocked vehicles:** A NS vehicles requested for transfer but blocked by
+  road capacity (spillback); blocked vehicles remain in `A.NS`.
+- **Spillback events:** number of steps with blocked vehicles > 0, distinct
+  from total blocked vehicles.
+- **Coordination performance:** number of steps/rewards with actual successful
+  NS progression; EW/EW coordination is always zero.
+- **Composite performance score:** within each scenario, min-max normalized
+  mean of network exits, transfers and coordination events (higher better)
+  plus queue length, blocked vehicles and spillback events (lower better), and
+  waiting time only when tracked/available; scaled to 0–100.
 
 ### 3.2 Experimental setup
 
@@ -220,7 +302,7 @@ step `t` and total cars cleared `C_t` at step `t`:
 
 ### 3.3 Results
 
-**Average waiting time** (lower is better):
+**Total network exits** (higher is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
@@ -236,7 +318,39 @@ step `t` and total cars cleared `C_t` at step `t`:
 | Heavy    | [pending]  | [pending] | [pending] | [pending] |
 | Uneven   | [pending]  | [pending] | [pending] | [pending] |
 
-**Cars cleared** (higher is better):
+**Average waiting time** (unavailable if not tracked; fill only if tracked):
+
+| Scenario | Fixed-time | Random | Game theory | Learning |
+|----------|------------|--------|-------------|----------|
+| Light    | [pending]  | [pending] | [pending] | [pending] |
+| Heavy    | [pending]  | [pending] | [pending] | [pending] |
+| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+
+**Successful A→B transfers** (higher is better):
+
+| Scenario | Fixed-time | Random | Game theory | Learning |
+|----------|------------|--------|-------------|----------|
+| Light    | [pending]  | [pending] | [pending] | [pending] |
+| Heavy    | [pending]  | [pending] | [pending] | [pending] |
+| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+
+**Blocked vehicles** (lower is better):
+
+| Scenario | Fixed-time | Random | Game theory | Learning |
+|----------|------------|--------|-------------|----------|
+| Light    | [pending]  | [pending] | [pending] | [pending] |
+| Heavy    | [pending]  | [pending] | [pending] | [pending] |
+| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+
+**Spillback events** (lower is better):
+
+| Scenario | Fixed-time | Random | Game theory | Learning |
+|----------|------------|--------|-------------|----------|
+| Light    | [pending]  | [pending] | [pending] | [pending] |
+| Heavy    | [pending]  | [pending] | [pending] | [pending] |
+| Uneven   | [pending]  | [pending] | [pending] | [pending] |
+
+**Coordination events** (higher is better):
 
 | Scenario | Fixed-time | Random | Game theory | Learning |
 |----------|------------|--------|-------------|----------|
@@ -259,32 +373,34 @@ Figures: `results/figures/average_waiting_time.png`,
 
 [To be completed after simulation results are available.]
 
-The discussion should compare the controllers within each scenario, explain
-why the game-theory controller wins or loses relative to fixed-time, random
-and learning controllers, and report results honestly even where the
-game-theory controller does not win every scenario. Points to cover:
+The discussion should compare controllers across all three scenarios using
+total network exits, average queue length, average waiting time where tracked,
+successful A→B transfers, blocked vehicles, spillback events and coordination
+performance. Report what the results show honestly even if the game-theory
+controller does not win every scenario. Points to cover:
 
-- Whether game-theoretic control lowers waiting time and queue length or
-  raises throughput relative to the baselines.
-- Scenario effects: Light traffic is lightly loaded, while Heavy and Uneven
-  stress coordination and queue build-up; check adaptation to the NS/EW
-  imbalance in Uneven.
-- Tension between the +4 green-wave coordination bonus and each intersection's
-  incentive to clear its own longest queue, and how state-dependent
-  equilibria affect dynamic performance.
+- Whether game-theoretic/learning control increases network exits or reduces
+  queues, blocked vehicles and spillback relative to fixed-time and random
+  baselines.
+- Scenario effects: Light is lightly loaded; Heavy stresses both directions;
+  Uneven stresses the upstream/downstream NS connection and can create road
+  spillback or B-queue backpressure.
+- Tension between the +4 coordination bonus for actual NS progression and each
+  intersection's incentive to clear its own queue.
 - Whether belief learning improves over time and how it compares with the
   static game-theoretic controller.
-- Connection between observed action frequencies and the pure/mixed
-  equilibria of the game.
+- Connection between observed action frequencies and the pure/mixed equilibria
+  of the game.
 
 ### 3.5 Limitations
 
 - The environment is an aggregate discrete-time queue model; individual cars
-  are not tracked, so waiting time is approximated by vehicle-steps divided by
-  cars cleared.
-- Agents choose before seeing new arrivals, so payoffs use `min(Q_t, 6)` and
-  the game is myopic rather than a full dynamic game.
-- Capacities are fixed at 6 cars per green step; no yellow intervals, turning
-  movements or spillback are modelled.
+  are not tracked, so average waiting time is unavailable unless per-vehicle
+  waiting times are added.
+- `build_payoffs` evaluates a deterministic one-step outcome from the current
+  state without random external arrivals; it is a myopic game, not a full
+  dynamic stochastic game.
+- Capacities are fixed (`GREEN_CAPACITY = 6`); no yellow/clearance intervals,
+  turning movements, B→A traffic or other connections are modelled.
 - Results are averaged over 20 seeds; more seeds would tighten confidence
   intervals.
