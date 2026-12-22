@@ -7,15 +7,16 @@ One command runs the simulation and produces every metric and chart::
     python main.py
     python main.py --steps 500 --seeds 20 --output results
 
-Agreed interfaces used by this pipeline (see docs/project_plan.md and README):
+Agreed interfaces used by this pipeline (see README.md and issues #1-#5):
     * ``traffic.game_theory.normal_form.build_payoffs(state)`` returns two
-      3x3 payoff arrays for the shared example state.
+      2x2 payoff arrays over actions ``("NS", "EW")`` for the updated shared
+      example state.
     * ``traffic.game_theory.pure_nash.pure_nash(payoff_A, payoff_B, actions)``
       returns the pure Nash equilibria.
     * ``traffic.simulation.experiments.run_experiments(steps=..., seeds=...,
       output_dir=...)`` writes ``baseline_results.csv``,
       ``game_theory_results.csv`` and ``learning_results.csv`` into
-      ``output_dir``.
+      ``output_dir`` with the updated two-action metric columns.
     * ``traffic.simulation.metrics.generate_charts(data_dir, figures_dir)``
       writes the four result charts.
 """
@@ -35,7 +36,10 @@ DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "results"
 
 SHARED_EXAMPLE_STATE = {
     "A": {"NS": 6, "EW": 4},
-    "B": {"NS": 3, "EW": 5},
+    "B": {"NS": 2, "EW": 5},
+    "road_occupancy": 2,
+    "road_capacity": 6,
+    "B_queue_capacity": 6,
 }
 
 
