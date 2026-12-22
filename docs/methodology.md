@@ -499,8 +499,8 @@ files; controller actions are validated to be only `"NS"`/`"EW"` at every
 step.
 
 `ReferenceEnvironment` implements the agreed two-action physical model and
-seeded Poisson arrivals while the environment/agent modules owned by Refaat
-and Kareem remain placeholders. `run_single_run` and `run_experiments` accept
+seeded Poisson arrivals while the environment/generator modules owned by
+Refaat remain placeholders. `run_single_run` and `run_experiments` accept
 an optional `environment_factory` so the real environment can be injected
 without changing the runner or CSV schema.
 
@@ -536,4 +536,123 @@ validation, reference-environment transfer/receipt accounting and EW/EW zero
 coordination, experiment smoke tests, required CSV columns, saved CSV files,
 20-seed row counts, fixed-seed determinism and the end-to-end `main.py`
 pipeline.
+
+## 11. Extensive form and backward induction
+
+The live simulation remains simultaneous: both agents choose from the same
+pre-step state. As a separate game-theory analysis,
+`traffic/agents/sequential.py` represents the sequential version of the same
+two-action 2×2 normal-form game, where one intersection moves first and the
+other observes. Actions are exactly `("NS", "EW")`; `"RED"` and 3×3 matrices
+are rejected.
+
+`build_extensive_form(payoff_A, payoff_B, actions=("NS", "EW"),
+first_mover="A")` constructs the game tree. Decision nodes have
+`type == "decision"`, `player` and `children` keyed by action; terminal nodes
+have `type == "terminal"`, `actions == (action_A, action_B)`, a `profile` dict
+and both payoffs. With A first, the root is A's decision, each child is B's
+decision node after observing A's action, and leaves are the four action
+profiles.
+
+`backward_induction(payoff_A, payoff_B, actions=("NS", "EW"), tol=1e-9,
+first_mover="A")` solves from the leaves upward:
+
+1. At each B node after A's action `a_A`, B chooses `argmax_{a_B} payoff_B[a_A,
+   a_B]` within tolerance. Ties are reported in full in `best_responses` and
+   resolved deterministically in `("NS", "EW")` order.
+2. A compares the resulting payoff `payoff_A[a_A, BR_B(a_A)]` for each `a_A`
+   and chooses the maximizing action (same tie rule).
+3. For `first_mover="B"` the roles are reversed: A chooses a best response at
+   each B node and B chooses the best resulting branch.
+
+The result dict contains `first_mover`, `second_mover`, `outcome`,
+`actions`/`profile`, `path` (`[(player, action), ...]`), `action_path`,
+`payoff_A`/`payoff_B`/`payoffs`, `best_responses` (the second mover's full
+best-response list at each first-mover action), `first_mover_best_actions`,
+the `tree` and an explanatory `note`. `backward_induction_from_state(state)`
+builds the matrices with `build_payoffs(state)` first, so outcomes are
+state-dependent rather than hard-coded. Aliases include `solve_sequential_game`,
+`sequential_nash`, `extensive_form`, `extensive_form_game`, `game_tree` and
+`solve_extensive_form`.
+
+Shared example with A first: after A `"NS"`, B's best response is `"NS"`
+(8 > 5); after A `"EW"`, B's best response is `"EW"` (5 > 4). A compares 10
+from `"NS"` with 4 from `"EW"` and chooses `"NS"`, so backward induction gives
+`(NS, NS)` with payoffs `(10, 8)`.
+
+## 12. Beliefs over `{"NS", "EW"}`
+
+`traffic/agents/beliefs.py` represents beliefs as probability distributions
+over exactly `{"NS", "EW"}` (`p_EW = 1 - p_NS`), with no `"RED"` key.
+`validate_probability` enforces finite probabilities in `[0, 1]`,
+`validate_alpha` enforces a learning rate in `(0, 1]`, `validate_action`
+accepts only `"NS"`/`"EW"`, and `validate_distribution` requires a
+`{"NS", "EW"}` dict whose probabilities sum to 1.
+
+After observing the neighbour's action, a belief updates by exponential
+smoothing (a recursive Bayesian-style update with forgetting):
+
+```text
+p_new(NS) = (1 - alpha) * p_old(NS) + alpha * 1[observed == "NS"]
+p_new(EW) = 1 - p_new(NS)
+```
+
+The convex combination stays in `[0, 1]` automatically and never divides by
+zero. `Belief(prob_ns=0.5, alpha=0.2)` stores one distribution, exposes
+`probabilities`/`as_dict()`/`prob_ns`/`prob_ew`, updates via
+`update(observed_action, alpha=None)`/`observe`, increments `updates` each
+time and supports `reset()`. `update_probability(prob_ns, observed_action,
+alpha=0.2)` is the standalone helper.
+
+`Beliefs(initial_prob_ns=0.5, alpha=0.2)` manages independent beliefs for the
+two intersections: `A` is A's belief about B's action and `B` is B's belief
+about A's action (aliases `A_about_B`, `B_about_A`). Calling
+`update(actions)`/`observe(actions, info=None)` with simultaneous actions
+`{"A": action_A, "B": action_B}` makes A observe B's action and B observe A's
+action after the step, updates both distributions and increments `steps`.
+Properties `belief_A_about_B`, `belief_B_about_A` and `beliefs` return copies
+as `{"NS": p, "EW": 1 - p}` dicts. Invalid actions, missing/extra keys and
+invalid probabilities raise `ValueError`.
+
+## 13. Intelligent agents and learning
+
+`traffic/agents/agents.py` implements `IntelligentAgent(intersection,
+alpha=0.2, initial_prob_ns=0.5, seed=None, epsilon=0.0)` for intersection A
+or B. Each agent:
+
+- owns a `Belief` about the neighbour's action over `{"NS", "EW"}`;
+- computes `expected_payoffs(state)` from the state-dependent matrices returned
+  by `build_payoffs(state)`: for A, expected row payoffs of `payoff_A`
+  against A's belief about B; for B, expected column payoffs of `payoff_B`
+  against B's belief about A. Because `build_payoffs` includes the spillback
+  penalty for blocked A NS vehicles and the coordination bonus for actual
+  successful NS progression, those contexts are reflected in decisions;
+- chooses `"NS"` or `"EW"` via `choose(state)`/`choose_action(state)`:
+  higher expected payoff wins, ties break by queue pressure (A.NS vs A.EW;
+  B.NS plus road occupancy vs B.EW), and with probability `epsilon` (default
+  0) a uniform random action is drawn from a seeded NumPy RNG so fixed seeds
+  reproduce identical sequences;
+- never reads the neighbour's same-step action and never updates beliefs
+  inside `choose`, preserving simultaneous decision-making;
+- updates its belief only after the step via `observe(neighbour_action_or_actions,
+  info=None)`/`update`/`learn`, accepting either the neighbour's action string
+  or the simultaneous `{"A": ..., "B": ...}` dict, and increments its update
+  count each step.
+
+`SimultaneousAgents(alpha=0.2, initial_prob_ns=0.5, seed=None, epsilon=0.0)`
+wraps independent A and B agents, exposing `choose(state) -> {"A": ...,
+"B": ...}`, `observe(actions, info=None)`, `update`, `learn`, `reset` and
+`beliefs`. With a single seed it derives two independent child seeds via
+`numpy.random.SeedSequence`, so randomized decisions are reproducible.
+Module helpers `choose_simultaneously(agent_A, agent_B, state)` and
+`update_agents(agent_A, agent_B, actions, info=None)` perform the same
+simultaneous choice/update with intersection validation. Aliases include
+`Agent`, `SimultaneousAgentSystem` and `AgentPair`.
+
+`tests/test_agents.py` covers the shared-example tree and `(NS, NS)` outcome,
+state-dependent and arbitrary matrices, B-first backward induction, ties,
+`"RED"`/3×3 rejection, belief update formulas and validity, independent A/B
+beliefs, reset behaviour, agent expected payoffs and choices, simultaneous
+independence, learning changing decisions, seeded reproducibility and
+validation.
 
