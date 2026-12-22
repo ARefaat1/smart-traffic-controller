@@ -130,6 +130,7 @@ def run_pipeline(steps=500, seeds=20, output_dir=None):
         f"Simulated {len(rows)} runs across {len(summary)} "
         "scenario/controller groups."
     )
+    print(metrics.format_summary_table(summary))
     print(f"Results CSV files written to {data_dir}")
     print(f"Charts written to {figures_dir}")
     for name in metrics.CHART_FILES:

@@ -190,6 +190,15 @@ def test_generate_charts_without_data_raises(tmp_path):
         metrics.generate_charts(tmp_path, tmp_path / "figures")
 
 
+def test_format_summary_table():
+    summary = metrics.summarize_results(_sample_rows())
+    table = metrics.format_summary_table(summary)
+
+    assert "Scenario" in table and "Controller" in table
+    assert "fixed_time" in table and "random" in table
+    assert "Light" in table and "Heavy" in table and "Uneven" in table
+
+
 def test_composite_scores_rank_better_metrics_higher():
     summary = metrics.summarize_results(_sample_rows())
     scores = metrics._composite_scores(

@@ -257,6 +257,25 @@ def summarize_results(rows, group_columns=("scenario", "controller")):
     return summary
 
 
+def format_summary_table(summary):
+    """Return a compact plain-text table of aggregated metrics."""
+    header = (
+        f"{'Scenario':<10} {'Controller':<14} {'Seeds':>5} "
+        f"{'AvgWait':>10} {'AvgQueue':>10} {'Cleared':>10}"
+    )
+    lines = [header, "-" * len(header)]
+    for entry in summary:
+        lines.append(
+            f"{str(entry.get('scenario', '')):<10} "
+            f"{str(entry.get('controller', '')):<14} "
+            f"{int(entry['n_seeds']):>5d} "
+            f"{entry['avg_waiting_time_mean']:>10.3f} "
+            f"{entry['avg_queue_length_mean']:>10.3f} "
+            f"{entry['total_cars_cleared_mean']:>10.1f}"
+        )
+    return "\n".join(lines)
+
+
 def _grouped_bar_chart(
     summary,
     scenarios,
