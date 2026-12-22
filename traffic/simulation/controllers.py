@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from traffic.agents.agents import SimultaneousAgents
 from traffic.game_theory.mixed_nash import mixed_nash
 from traffic.game_theory.normal_form import ACTIONS, build_payoffs
 from traffic.game_theory.pure_nash import pure_nash
@@ -172,118 +173,7 @@ class GameTheoryController:
         }
 
 
-class LearningController:
-    """Belief-based learning controller over ``{"NS", "EW"}``.
-
-    Each intersection maintains a probability distribution over the
-    neighbour's action. It chooses the action with higher expected payoff
-    against its current belief (ties broken by queue pressure) and then
-    updates the belief after observing the neighbour's action:
-
-        p_new(NS) = (1 - alpha) * p_old(NS) + alpha * 1[observed == "NS"]
-
-    ``p_new(EW) = 1 - p_new(NS)`` so probabilities remain valid. Choices are
-    simultaneous because beliefs are only updated in :meth:`observe` after
-    the environment step.
-    """
-
-    def __init__(self, alpha=0.2, initial_prob_ns=0.5, seed=None):
-        if isinstance(alpha, bool) or not isinstance(
-            alpha, (int, float, np.integer, np.floating)
-        ):
-            raise ValueError("alpha must be a number in (0, 1].")
-        alpha_value = float(alpha)
-        if not np.isfinite(alpha_value) or not (0.0 < alpha_value <= 1.0):
-            raise ValueError("alpha must be a finite number in (0, 1].")
-        if isinstance(initial_prob_ns, bool) or not isinstance(
-            initial_prob_ns, (int, float, np.integer, np.floating)
-        ):
-            raise ValueError("initial_prob_ns must be a probability in [0, 1].")
-        initial = float(initial_prob_ns)
-        if not np.isfinite(initial) or initial < 0.0 or initial > 1.0:
-            raise ValueError("initial_prob_ns must be a probability in [0, 1].")
-
-        self.alpha = alpha_value
-        self.initial_prob_ns = initial
-        self.seed = seed
-        self.rng = np.random.default_rng(seed)
-        self.belief_A_about_B = self._distribution(initial)
-        self.belief_B_about_A = self._distribution(initial)
-
-    @staticmethod
-    def _distribution(prob_ns):
-        return {"NS": float(prob_ns), "EW": 1.0 - float(prob_ns)}
-
-    def reset(self):
-        """Reset beliefs to the initial prior."""
-        self.belief_A_about_B = self._distribution(self.initial_prob_ns)
-        self.belief_B_about_A = self._distribution(self.initial_prob_ns)
-        self.rng = np.random.default_rng(self.seed)
-
-    @staticmethod
-    def _expected_action_values(payoff, player, belief_ns):
-        prob_ns = belief_ns["NS"]
-        prob_ew = belief_ns["EW"]
-        if player == "A":
-            value_ns = prob_ns * payoff[0, 0] + prob_ew * payoff[0, 1]
-            value_ew = prob_ns * payoff[1, 0] + prob_ew * payoff[1, 1]
-        else:
-            value_ns = prob_ns * payoff[0, 0] + prob_ew * payoff[1, 0]
-            value_ew = prob_ns * payoff[0, 1] + prob_ew * payoff[1, 1]
-        return float(value_ns), float(value_ew)
-
-    def choose(self, state):
-        payoff_A, payoff_B = build_payoffs(state)
-
-        value_A_ns, value_A_ew = self._expected_action_values(
-            payoff_A, "A", self.belief_A_about_B
-        )
-        if value_A_ns > value_A_ew + 1e-12:
-            action_A = "NS"
-        elif value_A_ew > value_A_ns + 1e-12:
-            action_A = "EW"
-        else:
-            action_A = _queue_preference(state["A"])
-
-        value_B_ns, value_B_ew = self._expected_action_values(
-            payoff_B, "B", self.belief_B_about_A
-        )
-        if value_B_ns > value_B_ew + 1e-12:
-            action_B = "NS"
-        elif value_B_ew > value_B_ns + 1e-12:
-            action_B = "EW"
-        else:
-            action_B = _queue_preference(
-                state["B"], extra_ns=state["road_occupancy"]
-            )
-
-        return {"A": action_A, "B": action_B}
-
-    def _update_belief(self, belief, observed_action):
-        _validate_action(observed_action, "observed action")
-        target_ns = 1.0 if observed_action == "NS" else 0.0
-        new_ns = (1.0 - self.alpha) * belief["NS"] + self.alpha * target_ns
-        return self._distribution(new_ns)
-
-    def observe(self, actions, info=None):
-        """Update each agent's belief from the neighbour's observed action."""
-        if not isinstance(actions, dict) or set(actions) != {"A", "B"}:
-            raise ValueError("actions must be a dict with keys A and B.")
-        _validate_action(actions["A"], "action A")
-        _validate_action(actions["B"], "action B")
-
-        self.belief_A_about_B = self._update_belief(
-            self.belief_A_about_B, actions["B"]
-        )
-        self.belief_B_about_A = self._update_belief(
-            self.belief_B_about_A, actions["A"]
-        )
-        return {
-            "A": dict(self.belief_A_about_B),
-            "B": dict(self.belief_B_about_A),
-        }
-
-    update = observe
+LearningController = SimultaneousAgents
 
 
 def create_controller(name, seed=None):

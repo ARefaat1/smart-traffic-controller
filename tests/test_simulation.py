@@ -376,8 +376,8 @@ def test_learning_controller_returns_two_actions_and_updates_beliefs():
     assert set(actions) == {"A", "B"}
     assert set(actions.values()).issubset(ACTIONS)
     # choose() must not update beliefs before the simultaneous step.
-    assert controller.belief_A_about_B == {"NS": 0.5, "EW": 0.5}
-    assert controller.belief_B_about_A == {"NS": 0.5, "EW": 0.5}
+    assert controller.beliefs["A"] == {"NS": 0.5, "EW": 0.5}
+    assert controller.beliefs["B"] == {"NS": 0.5, "EW": 0.5}
 
     beliefs = controller.observe({"A": "NS", "B": "EW"})
     assert beliefs["A"] == {
@@ -388,20 +388,20 @@ def test_learning_controller_returns_two_actions_and_updates_beliefs():
         "NS": pytest.approx(0.625),
         "EW": pytest.approx(0.375),
     }
-    assert controller.belief_A_about_B["NS"] == pytest.approx(0.375)
-    assert controller.belief_B_about_A["NS"] == pytest.approx(0.625)
-    assert sum(controller.belief_A_about_B.values()) == pytest.approx(1.0)
-    assert sum(controller.belief_B_about_A.values()) == pytest.approx(1.0)
+    assert controller.beliefs["A"]["NS"] == pytest.approx(0.375)
+    assert controller.beliefs["B"]["NS"] == pytest.approx(0.625)
+    assert sum(controller.beliefs["A"].values()) == pytest.approx(1.0)
+    assert sum(controller.beliefs["B"].values()) == pytest.approx(1.0)
 
     controller.update({"A": "NS", "B": "NS"})
-    assert controller.belief_A_about_B["NS"] == pytest.approx(0.53125)
-    assert controller.belief_B_about_A["NS"] == pytest.approx(0.71875)
-    assert sum(controller.belief_A_about_B.values()) == pytest.approx(1.0)
-    assert sum(controller.belief_B_about_A.values()) == pytest.approx(1.0)
+    assert controller.beliefs["A"]["NS"] == pytest.approx(0.53125)
+    assert controller.beliefs["B"]["NS"] == pytest.approx(0.71875)
+    assert sum(controller.beliefs["A"].values()) == pytest.approx(1.0)
+    assert sum(controller.beliefs["B"].values()) == pytest.approx(1.0)
 
     controller.reset()
-    assert controller.belief_A_about_B == {"NS": 0.5, "EW": 0.5}
-    assert controller.belief_B_about_A == {"NS": 0.5, "EW": 0.5}
+    assert controller.beliefs["A"] == {"NS": 0.5, "EW": 0.5}
+    assert controller.beliefs["B"] == {"NS": 0.5, "EW": 0.5}
 
 
 def test_learning_controller_validation():
