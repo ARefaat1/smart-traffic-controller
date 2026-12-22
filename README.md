@@ -187,10 +187,12 @@ clear error naming the missing function.
 | Area | Files | Status |
 |------|-------|--------|
 | Normal form (two-action 2×2 shared example) | `traffic/game_theory/normal_form.py` | Implemented |
+| Dominance, IESDS, best response (two-action 2×2) | `traffic/game_theory/dominance.py`, `traffic/game_theory/iesds.py`, `traffic/game_theory/best_response.py` | Implemented |
 | Pure Nash equilibrium (2×2, rejects RED/3×3) | `traffic/game_theory/pure_nash.py` | Implemented |
 | Metrics & charts (updated two-action metrics) | `traffic/simulation/metrics.py` | Implemented |
 | Entry-point integration | `main.py` | Implemented |
-| Tests (pure Nash, metrics, integration) | `tests/test_pure_nash.py`, `tests/test_metrics.py`, `tests/test_integration.py` | Implemented |
+| Tests (pure Nash, game theory, metrics, integration) | `tests/test_pure_nash.py`, `tests/test_game_theory.py`, `tests/test_metrics.py`, `tests/test_integration.py` | Implemented |
+| Methodology (dominance, IESDS, best response) | `docs/methodology.md` | Implemented |
 | Environment, generator, controllers, experiments, agents, remaining game theory modules | see GitHub issues #1–#5 | Pending teammate branches |
 
 ## Agreed module interfaces
